@@ -298,6 +298,65 @@ mod tests {
     }
 
     #[test]
+    fn test_submit_result_logic_invalid_status() {
+        let mut task = create_default_task();
+        let provider_pubkey = Pubkey::new_unique();
+        task.status = TaskStatus::Pending; // should be Assigned
+        task.assigned_provider = Some(provider_pubkey);
+        task.timeout_at = 2000;
+        
+        let mut provider = create_default_provider(provider_pubkey, true);
+
+        let result = submit_result_logic(&mut task, &mut provider, provider_pubkey, "hash".to_string(), 1000);
+        assert_eq!(result.unwrap_err(), ImCloudError::InvalidTaskStatus.into());
+    }
+
+    #[test]
+    fn test_submit_result_logic_task_timeout() {
+        let mut task = create_default_task();
+        let provider_pubkey = Pubkey::new_unique();
+        task.status = TaskStatus::Assigned;
+        task.assigned_provider = Some(provider_pubkey);
+        task.timeout_at = 1000; // timeout is earlier than current time
+        
+        let mut provider = create_default_provider(provider_pubkey, true);
+
+        let result = submit_result_logic(&mut task, &mut provider, provider_pubkey, "hash".to_string(), 2000);
+        assert_eq!(result.unwrap_err(), ImCloudError::TaskTimeout.into());
+    }
+
+    #[test]
+    fn test_submit_result_logic_unauthorized_provider() {
+        let mut task = create_default_task();
+        let provider_pubkey = Pubkey::new_unique();
+        task.status = TaskStatus::Assigned;
+        task.assigned_provider = Some(provider_pubkey);
+        task.timeout_at = 2000;
+        
+        let wrong_provider_account_pubkey = Pubkey::new_unique();
+        let mut provider = create_default_provider(wrong_provider_account_pubkey, true); // provider account doesn't match
+
+        let result = submit_result_logic(&mut task, &mut provider, provider_pubkey, "hash".to_string(), 1000);
+        assert_eq!(result.unwrap_err(), ImCloudError::UnauthorizedProvider.into());
+    }
+
+    #[test]
+    fn test_submit_result_logic_hash_too_long() {
+        let mut task = create_default_task();
+        let provider_pubkey = Pubkey::new_unique();
+        task.status = TaskStatus::Assigned;
+        task.assigned_provider = Some(provider_pubkey);
+        task.timeout_at = 2000;
+        
+        let mut provider = create_default_provider(provider_pubkey, true);
+        
+        let hash_too_long = "A".repeat(TaskEscrow::MAX_HASH_LENGTH + 1);
+
+        let result = submit_result_logic(&mut task, &mut provider, provider_pubkey, hash_too_long, 1000);
+        assert_eq!(result.unwrap_err(), ImCloudError::StringTooLong.into());
+    }
+
+    #[test]
     fn test_timeout_task_logic_success() {
         let mut task = create_default_task();
         let consumer_pubkey = Pubkey::new_unique();
@@ -329,6 +388,18 @@ mod tests {
         let wrong_consumer = Pubkey::new_unique();
         let result = timeout_task_logic(&mut task, wrong_consumer, 2000);
         assert_eq!(result.unwrap_err(), ImCloudError::UnauthorizedConsumer.into());
+    }
+
+    #[test]
+    fn test_timeout_task_logic_invalid_status() {
+        let mut task = create_default_task();
+        let consumer_pubkey = Pubkey::new_unique();
+        task.consumer_pubkey = consumer_pubkey;
+        task.timeout_at = 1000;
+        task.status = TaskStatus::Completed; // invalid status
+        
+        let result = timeout_task_logic(&mut task, consumer_pubkey, 2000);
+        assert_eq!(result.unwrap_err(), ImCloudError::InvalidTaskStatus.into());
     }
 
     fn create_default_provider(pubkey: Pubkey, is_active: bool) -> Provider {
