@@ -23,6 +23,6 @@
 
 ## Phase 4: Testing & Documentation
 - [x] Task 4.1: Write unit tests for Solana program
-- [ ] Task 4.2: Write unit and integration tests for off-chain relay and client
+- [x] Task 4.2: Write unit and integration tests for off-chain relay and client
 - [ ] Task 4.3: Write comprehensive API documentation
 - [ ] Task 4.4: Write deployment and user guides
