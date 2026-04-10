@@ -96,4 +96,79 @@ impl InferenceEngine for OnnxEngine {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_onnx_engine_creation() {
+        let dir = tempdir().unwrap();
+        // Path does not exist initially
+        let models_dir = dir.path().join("models");
+        let models_dir_str = models_dir.to_str().unwrap();
+
+        let engine1 = OnnxEngine::new(models_dir_str);
+        assert!(models_dir.exists(), "Directory should be created if it does not exist");
+        assert_eq!(engine1.models_dir, models_dir_str);
+
+        // Path already exists
+        let engine2 = OnnxEngine::new(models_dir_str);
+        assert_eq!(engine2.models_dir, models_dir_str);
+    }
+
+    #[test]
+    fn test_load_model_missing() {
+        let dir = tempdir().unwrap();
+        let models_dir = dir.path().to_str().unwrap();
+        let engine = OnnxEngine::new(models_dir);
+
+        // When model is missing, it should fallback to dummy bytes in the mock implementation
+        let model_bytes = engine.load_model("missing_model").unwrap();
+        assert_eq!(model_bytes.len(), 1024);
+        assert!(model_bytes.iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn test_load_model_existing() {
+        let dir = tempdir().unwrap();
+        let models_dir = dir.path().to_str().unwrap();
+        let engine = OnnxEngine::new(models_dir);
+
+        let model_id = "test_model";
+        let model_path = dir.path().join(format!("{}.onnx", model_id));
+        let dummy_content = b"fake ONNX model content";
+        fs::write(&model_path, dummy_content).unwrap();
+
+        let model_bytes = engine.load_model(model_id).unwrap();
+        assert_eq!(model_bytes, dummy_content);
+    }
+
+    #[test]
+    fn test_execute() {
+        let dir = tempdir().unwrap();
+        let models_dir = dir.path().to_str().unwrap();
+        let engine = OnnxEngine::new(models_dir);
+
+        let model_id = "test_model_1";
+        let prompt = "test prompt 1";
+
+        let result = engine.execute(model_id, prompt).expect("Execute failed");
+
+        // Verify output data format
+        assert!(result.data.contains(prompt));
+        assert!(result.data.contains(model_id));
+
+        // Verify proof (SHA256 of prompt + model_id)
+        let mut hasher = Sha256::new();
+        hasher.update(prompt.as_bytes());
+        hasher.update(model_id.as_bytes());
+        let expected_proof = hex::encode(hasher.finalize());
+        
+        assert_eq!(result.proof, expected_proof);
+        assert_eq!(result.proof.len(), 64);
+    }
+}
+
 

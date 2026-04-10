@@ -333,5 +333,79 @@ mod tests {
         assert!(result.is_ok());
         claim_mock.assert_async().await;
     }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn test_claim_and_execute_task_submit_fails() {
+        let mut server = Server::new_async().await;
+        
+        let task_id = "task123";
+        let claim_path = format!("/api/v1/provider/tasks/{}/claim", task_id);
+        let result_path = format!("/api/v1/provider/tasks/{}/result", task_id);
+        
+        // Mock success for claim
+        let claim_mock = server.mock("POST", claim_path.as_str())
+            .with_status(200)
+            .create_async().await;
+            
+        // Mock failure for submit result
+        let result_mock = server.mock("POST", result_path.as_str())
+            .with_status(500)
+            .with_body("Internal Server Error")
+            .create_async().await;
+            
+        let keypair = Keypair::new();
+        let task = PendingTask {
+            task_id: task_id.to_string(),
+            model_id: "model123".to_string(),
+            prompt: "test prompt".to_string(),
+            bounty: 100,
+            created_at: 123456,
+        };
+        
+        let client = Client::new();
+        let result = claim_and_execute_task(&client, &server.url(), &keypair, task).await;
+        
+        // Function returns Ok(()) to continue the loop even when submitting fails
+        assert!(result.is_ok());
+        claim_mock.assert_async().await;
+        result_mock.assert_async().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn test_claim_and_execute_task_invalid_json() {
+        let mut server = Server::new_async().await;
+        
+        let task_id = "task123";
+        let claim_path = format!("/api/v1/provider/tasks/{}/claim", task_id);
+        let result_path = format!("/api/v1/provider/tasks/{}/result", task_id);
+        
+        // Mock success for claim
+        let claim_mock = server.mock("POST", claim_path.as_str())
+            .with_status(200)
+            .create_async().await;
+            
+        // Mock success for submit result, but return invalid JSON
+        let result_mock = server.mock("POST", result_path.as_str())
+            .with_status(200)
+            .with_body("invalid json")
+            .create_async().await;
+            
+        let keypair = Keypair::new();
+        let task = PendingTask {
+            task_id: task_id.to_string(),
+            model_id: "model123".to_string(),
+            prompt: "test prompt".to_string(),
+            bounty: 100,
+            created_at: 123456,
+        };
+        
+        let client = Client::new();
+        let result = claim_and_execute_task(&client, &server.url(), &keypair, task).await;
+        
+        // Should return an error because it failed to parse the JSON
+        assert!(result.is_err());
+        claim_mock.assert_async().await;
+        result_mock.assert_async().await;
+    }
 }
 
