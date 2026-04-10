@@ -2,13 +2,13 @@
 
 ## Phase 1: Core Infrastructure
 - [x] Task 1.1: Setup project structure (monorepo, workspace)
-- [ ] Task 1.2: Initialize Solana Anchor program (smart contracts)
-- [ ] Task 1.3: Setup off-chain relay (Node.js/TypeScript)
-- [ ] Task 1.4: Setup provider client scaffolding (Go/Rust binary)
-- [ ] Task 1.5: Setup consumer SDK scaffolding
+- [x] Task 1.2: Initialize Solana Anchor program (smart contracts)
+- [x] Task 1.3: Setup off-chain relay (Node.js/TypeScript)
+- [x] Task 1.4: Setup provider client scaffolding (Go/Rust binary)
+- [x] Task 1.5: Setup consumer SDK scaffolding
 
 ## Phase 2: Core Features
-- [ ] Task 2.1: Implement Solana on-chain state (Node Registry, Escrow)
+- [x] Task 2.1: Implement Solana on-chain state (Node Registry, Escrow)
 - [ ] Task 2.2: Implement Solana task queue & routing logic
 - [ ] Task 2.3: Implement SPL token micropayments & verification layer
 - [ ] Task 2.4: Implement off-chain indexer/relay functionality
