@@ -15,4 +15,16 @@ describe("Root API Endpoints", () => {
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty("status", "ok");
   });
+
+  it("should attempt to sync task from chain without crashing", async () => {
+    const { indexer } = require("../src/services/indexer");
+    const { PublicKey } = require("@solana/web3.js");
+    
+    // Mock the connection to avoid timeout
+    indexer.connection.getAccountInfo = jest.fn().mockResolvedValue(null);
+
+    const pubkey = new PublicKey("11111111111111111111111111111111");
+    await indexer.syncTask(pubkey);
+    expect(indexer.connection.getAccountInfo).toHaveBeenCalledWith(pubkey);
+  });
 });

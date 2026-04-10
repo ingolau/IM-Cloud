@@ -54,6 +54,74 @@ describe("Provider API Endpoints", () => {
     expect(task).toBeUndefined();
   });
 
+  it("POST /api/v1/provider/tasks/:task_id/claim should fail with missing fields", async () => {
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${createdTaskId}/claim`)
+      .send({});
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("error", "Missing authentication fields");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/claim should fail with invalid message", async () => {
+    const payload = {
+      provider_pubkey: providerPubkey,
+      signature: "mock-signature",
+      message: "wrong-message",
+    };
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${createdTaskId}/claim`)
+      .send(payload);
+    expect(res.status).toBe(401);
+    expect(res.body).toHaveProperty("error", "Invalid signature message");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/claim should fail for non-existent task", async () => {
+    const payload = {
+      provider_pubkey: providerPubkey,
+      signature: "mock-signature",
+      message: "claim-task-nonexistent",
+    };
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/nonexistent/claim`)
+      .send(payload);
+    expect(res.status).toBe(404);
+    expect(res.body).toHaveProperty("error", "Task not found");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/claim should fail if task is already assigned", async () => {
+    const payloadConsumer = {
+      consumer_pubkey: "11111111111111111111111111111111",
+      model_id: "llama3-8b",
+      prompt: "Test already assigned",
+      bounty: 500,
+    };
+    const resConsumer = await request(server).post("/api/v1/consumer/tasks").send(payloadConsumer);
+    const newTaskId = resConsumer.body.task_id;
+
+    // Manually set status to Assigned
+    db.updateTask(newTaskId, { status: "Assigned" });
+
+    const message = "claim-task-" + newTaskId;
+    const signatureBytes = nacl.sign.detached(
+      new TextEncoder().encode(message),
+      providerKeypair.secretKey
+    );
+    const signature = bs58.encode(signatureBytes);
+
+    const payload = {
+      provider_pubkey: providerPubkey,
+      signature,
+      message,
+    };
+
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${newTaskId}/claim`)
+      .send(payload);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("error", "Task is not available");
+  });
+
   it("POST /api/v1/provider/tasks/:task_id/claim should claim the task with valid signature", async () => {
     const message = "claim-task-" + createdTaskId;
     const signatureBytes = nacl.sign.detached(
@@ -113,6 +181,68 @@ describe("Provider API Endpoints", () => {
 
     expect(res.status).toBe(401);
     expect(res.body).toHaveProperty("error", "Invalid provider signature");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/result should fail with missing fields", async () => {
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${createdTaskId}/result`)
+      .send({});
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("error", "Missing required fields");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/result should fail for non-existent task", async () => {
+    const message = "submit-result-nonexistent";
+    const signatureBytes = nacl.sign.detached(
+      new TextEncoder().encode(message),
+      providerKeypair.secretKey
+    );
+    const signature = bs58.encode(signatureBytes);
+
+    const payload = {
+      provider_pubkey: providerPubkey,
+      result_data: "Result",
+      proof: "Proof",
+      signature,
+      message,
+    };
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/nonexistent/result`)
+      .send(payload);
+    expect(res.status).toBe(404);
+    expect(res.body).toHaveProperty("error", "Task not found");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/result should fail if task is not assigned", async () => {
+    const payloadConsumer = {
+      consumer_pubkey: "11111111111111111111111111111111",
+      model_id: "llama3-8b",
+      prompt: "Test not assigned",
+      bounty: 500,
+    };
+    const resConsumer = await request(server).post("/api/v1/consumer/tasks").send(payloadConsumer);
+    const newTaskId = resConsumer.body.task_id;
+
+    const message = "submit-result-" + newTaskId;
+    const signatureBytes = nacl.sign.detached(
+      new TextEncoder().encode(message),
+      providerKeypair.secretKey
+    );
+    const signature = bs58.encode(signatureBytes);
+
+    const payload = {
+      provider_pubkey: providerPubkey,
+      result_data: "Result",
+      proof: "Proof",
+      signature,
+      message,
+    };
+
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${newTaskId}/result`)
+      .send(payload);
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("error", "Task is not assigned");
   });
 
   it("POST /api/v1/provider/tasks/:task_id/result should submit the task result", async () => {

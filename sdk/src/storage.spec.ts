@@ -9,6 +9,12 @@ describe("StorageClient", () => {
     jest.clearAllMocks();
   });
 
+  it("should fetch mocked data when uri starts with ipfs://mockHash", async () => {
+    const result = await storageClient.fetch("ipfs://mockHash-12345");
+    expect(result.data.toString()).toBe("Mocked data because PINATA key was missing");
+    expect(mockedAxios.get).not.toHaveBeenCalled();
+  });
+
   it("should fetch data from ipfs:// URI", async () => {
     const mockData = "ipfs test data";
     mockedAxios.get.mockResolvedValueOnce({ data: mockData });

@@ -38,3 +38,51 @@ pub enum Commands {
         min_bounty: u64,
     },
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cli_parse_register() {
+        let args = vec!["im-cloud-provider", "register"];
+        let cli = Cli::parse_from(args);
+        match cli.command {
+            Commands::Register { gpu_model, vram_gb, performance_score } => {
+                assert_eq!(gpu_model, "RTX 4090");
+                assert_eq!(vram_gb, 24);
+                assert_eq!(performance_score, 20000);
+            }
+            _ => panic!("Expected Register command"),
+        }
+        assert_eq!(cli.relay_url, "http://localhost:3000");
+        assert_eq!(cli.rpc_url, "http://127.0.0.1:8899");
+        assert_eq!(cli.keypair_path, "provider_keypair.json");
+    }
+
+    #[test]
+    fn test_cli_parse_listen_with_args() {
+        let args = vec![
+            "im-cloud-provider",
+            "-l",
+            "http://custom-relay:3000",
+            "-r",
+            "http://custom-rpc:8899",
+            "-k",
+            "custom_keypair.json",
+            "listen",
+            "--min-bounty",
+            "100",
+        ];
+        let cli = Cli::parse_from(args);
+        match cli.command {
+            Commands::Listen { min_bounty } => {
+                assert_eq!(min_bounty, 100);
+            }
+            _ => panic!("Expected Listen command"),
+        }
+        assert_eq!(cli.relay_url, "http://custom-relay:3000");
+        assert_eq!(cli.rpc_url, "http://custom-rpc:8899");
+        assert_eq!(cli.keypair_path, "custom_keypair.json");
+    }
+}
