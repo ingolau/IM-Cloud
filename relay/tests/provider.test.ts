@@ -1,0 +1,168 @@
+import request from "supertest";
+import { app, server } from "../src/index";
+import { db } from "../src/db";
+import nacl from "tweetnacl";
+import bs58 from "bs58";
+import { Keypair } from "@solana/web3.js";
+
+beforeAll((done) => {
+  server.listen(0, done);
+});
+
+afterAll((done) => {
+  server.close(done);
+});
+
+describe("Provider API Endpoints", () => {
+  const providerKeypair = Keypair.generate();
+  const providerPubkey = providerKeypair.publicKey.toBase58();
+  let createdTaskId: string;
+
+  beforeAll(async () => {
+    // We need a pending task in the db to test provider endpoints
+    const payload = {
+      consumer_pubkey: "11111111111111111111111111111111",
+      model_id: "llama3-8b",
+      prompt: "Hello world",
+      parameters: { temperature: 0.7 },
+      bounty: 1000,
+    };
+
+    const res = await request(server)
+      .post("/api/v1/consumer/tasks")
+      .send(payload);
+
+    createdTaskId = res.body.task_id;
+  });
+
+  it("GET /api/v1/provider/tasks/pending should list pending tasks", async () => {
+    const res = await request(server).get("/api/v1/provider/tasks/pending");
+    expect(res.status).toBe(200);
+    expect(res.body).toBeInstanceOf(Array);
+    
+    const task = res.body.find((t: any) => t.task_id === createdTaskId);
+    expect(task).toBeDefined();
+    expect(task.bounty).toBe(1000);
+  });
+
+  it("GET /api/v1/provider/tasks/pending?min_bounty=1500 should filter tasks by bounty", async () => {
+    const res = await request(server).get("/api/v1/provider/tasks/pending?min_bounty=1500");
+    expect(res.status).toBe(200);
+    expect(res.body).toBeInstanceOf(Array);
+    
+    const task = res.body.find((t: any) => t.task_id === createdTaskId);
+    expect(task).toBeUndefined();
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/claim should claim the task with valid signature", async () => {
+    const message = "claim-task-" + createdTaskId;
+    const signatureBytes = nacl.sign.detached(
+      new TextEncoder().encode(message),
+      providerKeypair.secretKey
+    );
+    const signature = bs58.encode(signatureBytes);
+
+    const payload = {
+      provider_pubkey: providerPubkey,
+      signature,
+      message,
+    };
+
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${createdTaskId}/claim`)
+      .send(payload);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("status", "Assigned");
+
+    // Check task status in db
+    const task = db.getTask(createdTaskId);
+    expect(task?.status).toBe("Assigned");
+    expect(task?.providerPubkey).toBe(providerPubkey);
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/claim should fail with invalid signature", async () => {
+    // Create another task to fail claim
+    const payloadConsumer = {
+      consumer_pubkey: "11111111111111111111111111111111",
+      model_id: "llama3-8b",
+      prompt: "Fail me",
+      bounty: 500,
+    };
+    const resConsumer = await request(server).post("/api/v1/consumer/tasks").send(payloadConsumer);
+    const newTaskId = resConsumer.body.task_id;
+
+    const message = "claim-task-" + newTaskId;
+    // Sign with WRONG key
+    const wrongKeypair = Keypair.generate();
+    const signatureBytes = nacl.sign.detached(
+      new TextEncoder().encode(message),
+      wrongKeypair.secretKey
+    );
+    const signature = bs58.encode(signatureBytes);
+
+    const payload = {
+      provider_pubkey: providerPubkey, // using correct pubkey but wrong signature
+      signature,
+      message,
+    };
+
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${newTaskId}/claim`)
+      .send(payload);
+
+    expect(res.status).toBe(401);
+    expect(res.body).toHaveProperty("error", "Invalid provider signature");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/result should submit the task result", async () => {
+    // Task is already assigned to providerPubkey
+    const payload = {
+      provider_pubkey: providerPubkey,
+      result_data: "Inference response text",
+      proof: "zk-proof-mock-data",
+    };
+
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${createdTaskId}/result`)
+      .send(payload);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty("tx_payload");
+    expect(res.body).toHaveProperty("result_uri");
+
+    // Check task status in db
+    const task = db.getTask(createdTaskId);
+    expect(task?.status).toBe("Completed");
+    expect(task?.resultUri).toBeDefined();
+    expect(task?.proof).toBe("zk-proof-mock-data");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/result should fail if assigned to someone else", async () => {
+    // Create and assign a new task
+    const resConsumer = await request(server).post("/api/v1/consumer/tasks").send({
+      consumer_pubkey: "11111111111111111111111111111111",
+      model_id: "llama3-8b",
+      prompt: "Wrong provider test",
+      bounty: 500,
+    });
+    const newTaskId = resConsumer.body.task_id;
+
+    // Manually assign to correct provider
+    db.updateTask(newTaskId, { status: "Assigned", providerPubkey: providerPubkey });
+
+    const wrongProviderPubkey = Keypair.generate().publicKey.toBase58();
+    const payload = {
+      provider_pubkey: wrongProviderPubkey,
+      result_data: "Inference response text",
+      proof: "zk-proof-mock-data",
+    };
+
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${newTaskId}/result`)
+      .send(payload);
+
+    expect(res.status).toBe(403);
+    expect(res.body).toHaveProperty("error", "Task assigned to a different provider");
+  });
+});

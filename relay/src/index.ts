@@ -23,6 +23,11 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-server.listen(config.port, () => {
-  console.log(`Relay API server listening on port ${config.port}`);
-});
+export { app, server };
+
+// Do not start server if imported for testing
+if (process.env.NODE_ENV !== "test" && process.env.NODE_ENV !== "testing") {
+  server.listen(config.port, () => {
+    console.log(`Relay API server listening on port ${config.port} (ENV: ${process.env.NODE_ENV})`);
+  });
+}
