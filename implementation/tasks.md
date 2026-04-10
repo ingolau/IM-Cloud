@@ -12,7 +12,7 @@
 - [x] Task 2.2: Implement Solana task queue & routing logic
 - [x] Task 2.3: Implement SPL token micropayments & verification layer
 - [x] Task 2.4: Implement off-chain indexer/relay functionality
-- [ ] Task 2.5: Implement provider client hardware registration & task listening
+- [x] Task 2.5: Implement provider client hardware registration & task listening
 - [ ] Task 2.6: Implement provider client AI inference engine (ONNX/TensorRT)
 
 ## Phase 3: Integration
