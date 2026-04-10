@@ -1,0 +1,6 @@
+[workspace]
+members = [
+    "programs/*",
+    "client"
+]
+resolver = "2"

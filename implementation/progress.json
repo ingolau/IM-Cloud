@@ -1,6 +1,6 @@
 {
   "current_phase": 1,
-  "current_task": "1.1",
-  "completed_tasks": [],
+  "current_task": "1.2",
+  "completed_tasks": ["1.1"],
   "total_tasks": 17
 }

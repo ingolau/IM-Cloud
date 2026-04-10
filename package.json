@@ -1,0 +1,15 @@
+{
+  "name": "im-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Decentralized GPU marketplace on Solana for Generative AI",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "ts-node": "^10.9.1"
+  }
+}

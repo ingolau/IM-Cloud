@@ -1,0 +1,4 @@
+packages:
+  - 'relay'
+  - 'sdk'
+  - 'programs/*'
