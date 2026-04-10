@@ -20,24 +20,34 @@ pub struct CreateTask<'info> {
     )]
     pub network_config: Account<'info, NetworkConfig>,
 
+    #[account(
+        constraint = token_mint.key() == network_config.token_mint
+    )]
+    pub token_mint: Account<'info, anchor_spl::token::Mint>,
+
     #[account(mut)]
     pub consumer: Signer<'info>,
 
     #[account(
         mut,
-        constraint = consumer_token_account.owner == consumer.key()
+        constraint = consumer_token_account.owner == consumer.key(),
+        constraint = consumer_token_account.mint == token_mint.key()
     )]
     pub consumer_token_account: Account<'info, TokenAccount>,
 
     #[account(
-        mut,
+        init,
+        payer = consumer,
         seeds = [b"escrow_token_account", task_id.as_ref()],
-        bump
+        bump,
+        token::mint = token_mint,
+        token::authority = task_account
     )]
     pub escrow_token_account: Account<'info, TokenAccount>,
 
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
+    pub rent: Sysvar<'info, Rent>,
 }
 
 pub fn create_task_handler(

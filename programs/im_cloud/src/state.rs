@@ -68,11 +68,13 @@ pub struct NetworkConfig {
     pub admin_pubkey: Pubkey,
     pub base_fee: u64,
     pub fee_recipient: Pubkey,
+    pub token_mint: Pubkey,
 }
 
 impl NetworkConfig {
     pub const SIZE: usize = 8 // discriminator
         + 32 // admin_pubkey
         + 8 // base_fee
-        + 32; // fee_recipient
+        + 32 // fee_recipient
+        + 32; // token_mint
 }

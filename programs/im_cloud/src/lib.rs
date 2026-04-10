@@ -46,7 +46,7 @@ mod tests {
     #[test]
     fn test_sizes() {
         // Make sure size calculations are somewhat correct
-        assert_eq!(NetworkConfig::SIZE, 8 + 32 + 8 + 32);
+        assert_eq!(NetworkConfig::SIZE, 8 + 32 + 8 + 32 + 32);
         assert_eq!(Provider::MAX_GPU_MODEL_LENGTH, 32);
         assert_eq!(TaskEscrow::MAX_MODEL_ID_LENGTH, 32);
         assert_eq!(TaskEscrow::MAX_HASH_LENGTH, 64);
@@ -58,17 +58,20 @@ mod tests {
             admin_pubkey: Pubkey::default(),
             base_fee: 0,
             fee_recipient: Pubkey::default(),
+            token_mint: Pubkey::default(),
         };
 
         let admin_pubkey = Pubkey::new_unique();
         let fee_recipient = Pubkey::new_unique();
+        let token_mint = Pubkey::new_unique();
         let base_fee = 1000;
 
-        let result = initialize_network_logic(&mut config, admin_pubkey, base_fee, fee_recipient);
+        let result = initialize_network_logic(&mut config, admin_pubkey, base_fee, fee_recipient, token_mint);
         assert!(result.is_ok());
         assert_eq!(config.admin_pubkey, admin_pubkey);
         assert_eq!(config.base_fee, base_fee);
         assert_eq!(config.fee_recipient, fee_recipient);
+        assert_eq!(config.token_mint, token_mint);
     }
 
     #[test]
