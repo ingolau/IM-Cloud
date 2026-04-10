@@ -1,0 +1,99 @@
+use anyhow::{Context, Result};
+use log::{debug, info, warn};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::Path;
+use std::time::Instant;
+
+/// Output of an inference execution.
+#[derive(Debug, Clone)]
+pub struct InferenceResult {
+    /// The actual resulting data (e.g., base64 image or generated text)
+    pub data: String,
+    /// A proof hash generated during inference
+    pub proof: String,
+}
+
+pub trait InferenceEngine: Send + Sync {
+    /// Execute a model given its ID and a prompt.
+    /// Returns the result data and a proof of execution.
+    fn execute(&self, model_id: &str, prompt: &str) -> Result<InferenceResult>;
+}
+
+/// A simulated ONNX/TensorRT inference engine.
+/// In a production environment, this would integrate with `ort` (ONNX Runtime)
+/// or `tract` to execute `.onnx` models loaded into VRAM.
+pub struct OnnxEngine {
+    models_dir: String,
+}
+
+impl OnnxEngine {
+    pub fn new(models_dir: &str) -> Self {
+        if !Path::new(models_dir).exists() {
+            warn!("Models directory {} does not exist. Creating it...", models_dir);
+            if let Err(e) = fs::create_dir_all(models_dir) {
+                warn!("Failed to create models directory: {}", e);
+            }
+        }
+        Self {
+            models_dir: models_dir.to_string(),
+        }
+    }
+
+    /// Simulates loading an ONNX model into memory.
+    fn load_model(&self, model_id: &str) -> Result<Vec<u8>> {
+        let model_path = format!("{}/{}.onnx", self.models_dir, model_id);
+        let path = Path::new(&model_path);
+        
+        if path.exists() {
+            debug!("Loading ONNX model from {}", model_path);
+            let bytes = fs::read(path).context("Failed to read model file")?;
+            Ok(bytes)
+        } else {
+            warn!("Model file {} not found. In production, this would trigger a download from decentralized storage.", model_path);
+            // Simulate model bytes for the sake of the demo
+            Ok(vec![0; 1024])
+        }
+    }
+}
+
+impl InferenceEngine for OnnxEngine {
+    fn execute(&self, model_id: &str, prompt: &str) -> Result<InferenceResult> {
+        info!("Initializing ONNX Runtime session for model: {}", model_id);
+        let start = Instant::now();
+
+        // 1. Simulate loading the model into memory
+        let _model_bytes = self.load_model(model_id)?;
+
+        // 2. Simulate preprocessing the input prompt (tokenization, etc.)
+        debug!("Preprocessing prompt: '{}'", prompt);
+        
+        // 3. Simulate inference execution time (tensor operations)
+        info!("Executing tensor operations... (simulated)");
+        // In a real implementation:
+        // let session = ort::Session::builder()?.commit_from_memory(&model_bytes)?;
+        // let input_tensor = ...
+        // let output = session.run(ort::inputs![input_tensor]?)?;
+        
+        // Let's generate a deterministic result based on the prompt
+        let result_data = format!("Generated output for prompt: '{}' using model: {}", prompt, model_id);
+        
+        // 4. Generate Proof of Inference
+        // In this mock, we compute a SHA-256 hash of the prompt and the model ID.
+        // A real implementation might use zero-knowledge proofs (zkML) or hardware enclaves (TEE).
+        let mut hasher = Sha256::new();
+        hasher.update(prompt.as_bytes());
+        hasher.update(model_id.as_bytes());
+        let proof = hex::encode(hasher.finalize());
+
+        let duration = start.elapsed();
+        info!("Inference completed in {:?}", duration);
+
+        Ok(InferenceResult {
+            data: result_data,
+            proof,
+        })
+    }
+}
+
+

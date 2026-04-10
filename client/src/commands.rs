@@ -1,3 +1,4 @@
+use crate::engine::{InferenceEngine, OnnxEngine};
 use anyhow::Result;
 use log::{debug, error, info};
 use reqwest::Client;
@@ -181,16 +182,9 @@ async fn claim_and_execute_task(
         task.task_id
     );
 
-    // Mock AI Inference Engine execution
-    // Task 2.6 is actual integration, we mock for now
-    info!(
-        "Executing model {} with prompt: '{}'",
-        task.model_id, task.prompt
-    );
-    sleep(Duration::from_secs(3)).await; // simulate processing time
-
-    let mock_result = format!("Generated image/text for prompt: {}", task.prompt);
-    let mock_proof = "mock_proof_hash_12345".to_string();
+    // Initialize inference engine (this would typically be ONNX or TensorRT)
+    let engine = OnnxEngine::new("./models");
+    let inference_result = engine.execute(&task.model_id, &task.prompt)?;
 
     info!("Inference complete. Submitting result to relay...");
 
@@ -199,8 +193,8 @@ async fn claim_and_execute_task(
 
     let result_req = SubmitResultRequest {
         provider_pubkey: keypair.pubkey().to_string(),
-        result_data: mock_result,
-        proof: mock_proof,
+        result_data: inference_result.data,
+        proof: inference_result.proof,
         signature: res_sig.to_string(),
         message: res_msg_str,
     };
