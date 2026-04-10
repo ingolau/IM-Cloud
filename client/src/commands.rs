@@ -184,7 +184,7 @@ async fn claim_and_execute_task(
 
     // Initialize inference engine (this would typically be ONNX or TensorRT)
     let engine = OnnxEngine::new("./models");
-    let inference_result = engine.execute(&task.model_id, &task.prompt)?;
+    let inference_result = engine.execute(&task.model_id, &task.prompt).await?;
 
     info!("Inference complete. Submitting result to relay...");
 

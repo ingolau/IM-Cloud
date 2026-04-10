@@ -5,6 +5,7 @@ import nacl from "tweetnacl";
 import bs58 from "bs58";
 import crypto from "crypto";
 import { broadcastEvent } from "../events";
+import { storageService } from "../services/storage";
 
 const router = Router();
 
@@ -109,9 +110,8 @@ router.post("/tasks/:task_id/result", async (req: Request, res: Response): Promi
       return res.status(403).json({ error: "Task assigned to a different provider" });
     }
 
-    // Ideally, upload to IPFS/Arweave and get URI
-    // Here we will mock it
-    const resultUri = `ipfs://mockHash-${crypto.randomBytes(8).toString("hex")}`;
+    // Upload to IPFS using the storage service
+    const resultUri = await storageService.uploadData(result_data, `result-${taskId}.txt`);
 
     db.updateTask(taskId, {
       status: "Completed",

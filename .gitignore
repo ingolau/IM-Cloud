@@ -4,6 +4,7 @@ coverage/
 db/
 bin/
 obj/
+target/
 *.user
 *.log
 .autocode/

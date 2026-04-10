@@ -16,8 +16,8 @@
 - [x] Task 2.6: Implement provider client AI inference engine (ONNX/TensorRT)
 
 ## Phase 3: Integration
-- [ ] Task 3.1: Integrate decentralized storage (IPFS/Arweave) for models & results
-- [ ] Task 3.2: API integration between consumer SDK and off-chain relay
+- [x] Task 3.1: Integrate decentralized storage (IPFS/Arweave) for models & results
+- [x] Task 3.2: API integration between consumer SDK and off-chain relay
 - [ ] Task 3.3: API integration between provider client and Solana RPC/Relay
 - [ ] Task 3.4: End-to-end task execution and payment settlement
 

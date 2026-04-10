@@ -1,0 +1,90 @@
+use anyhow::{Context, Result};
+use log::info;
+use reqwest::Client;
+use std::fs::File;
+use std::io::Write;
+use std::path::Path;
+
+pub async fn download_model_from_ipfs_with_gateway(cid: &str, output_path: &Path, gateway: &str) -> Result<()> {
+    let gateway_url = format!("{}/{}", gateway, cid);
+    info!("Downloading model from IPFS: {}", gateway_url);
+    
+    let client = Client::new();
+    let response = client.get(&gateway_url).send().await?;
+    
+    if !response.status().is_success() {
+        return Err(anyhow::anyhow!("Failed to download model, status: {}", response.status()));
+    }
+    
+    let content = response.bytes().await?;
+    
+    // Create parent directory if it doesn't exist
+    if let Some(parent) = output_path.parent() {
+        if !parent.exists() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    
+    let mut file = File::create(output_path).context("Failed to create model file")?;
+    file.write_all(&content).context("Failed to write model to file")?;
+    
+    info!("Successfully downloaded model to {:?}", output_path);
+    Ok(())
+}
+
+pub async fn download_model_from_ipfs(cid: &str, output_path: &Path) -> Result<()> {
+    download_model_from_ipfs_with_gateway(cid, output_path, "https://ipfs.io/ipfs").await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+    use std::fs;
+
+    #[tokio::test]
+    async fn test_download_model_from_ipfs_success() {
+        let mut server = mockito::Server::new_async().await;
+        let cid = "QmTest123";
+        let mock_model_data = b"mock model content";
+
+        let _m = server.mock("GET", format!("/{}", cid).as_str())
+            .with_status(200)
+            .with_header("content-type", "application/octet-stream")
+            .with_body(mock_model_data)
+            .create_async().await;
+
+        let dir = tempdir().unwrap();
+        let output_path = dir.path().join("model.onnx");
+
+        let result = download_model_from_ipfs_with_gateway(cid, &output_path, &server.url()).await;
+        
+        assert!(result.is_ok(), "Download should succeed");
+        assert!(output_path.exists(), "File should be created");
+        
+        let content = fs::read(&output_path).unwrap();
+        assert_eq!(content, mock_model_data, "File content should match");
+    }
+
+    #[tokio::test]
+    async fn test_download_model_from_ipfs_not_found() {
+        let mut server = mockito::Server::new_async().await;
+        let cid = "QmMissing";
+
+        let _m = server.mock("GET", format!("/{}", cid).as_str())
+            .with_status(404)
+            .with_body("Not Found")
+            .create_async().await;
+
+        let dir = tempdir().unwrap();
+        let output_path = dir.path().join("model_missing.onnx");
+
+        let result = download_model_from_ipfs_with_gateway(cid, &output_path, &server.url()).await;
+        
+        assert!(result.is_err(), "Download should fail with 404");
+        assert!(!output_path.exists(), "File should not be created");
+        
+        let err_msg = result.unwrap_err().to_string();
+        assert!(err_msg.contains("Failed to download model, status: 404"), "Error message should contain status 404");
+    }
+}

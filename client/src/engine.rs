@@ -1,3 +1,4 @@
+use crate::storage::download_model_from_ipfs;
 use anyhow::{Context, Result};
 use log::{debug, info, warn};
 use sha2::{Digest, Sha256};
@@ -17,7 +18,7 @@ pub struct InferenceResult {
 pub trait InferenceEngine: Send + Sync {
     /// Execute a model given its ID and a prompt.
     /// Returns the result data and a proof of execution.
-    fn execute(&self, model_id: &str, prompt: &str) -> Result<InferenceResult>;
+    async fn execute(&self, model_id: &str, prompt: &str) -> Result<InferenceResult>;
 }
 
 /// A simulated ONNX/TensorRT inference engine.
@@ -41,7 +42,7 @@ impl OnnxEngine {
     }
 
     /// Simulates loading an ONNX model into memory.
-    fn load_model(&self, model_id: &str) -> Result<Vec<u8>> {
+    async fn load_model(&self, model_id: &str) -> Result<Vec<u8>> {
         let model_path = format!("{}/{}.onnx", self.models_dir, model_id);
         let path = Path::new(&model_path);
         
@@ -50,20 +51,31 @@ impl OnnxEngine {
             let bytes = fs::read(path).context("Failed to read model file")?;
             Ok(bytes)
         } else {
-            warn!("Model file {} not found. In production, this would trigger a download from decentralized storage.", model_path);
-            // Simulate model bytes for the sake of the demo
-            Ok(vec![0; 1024])
+            warn!("Model file {} not found. Triggering a download from decentralized storage.", model_path);
+            
+            // Assuming model_id is an IPFS CID, or we could have a mapping.
+            // For the sake of the demo, we try to download if it looks like a CID,
+            // otherwise we just create a dummy file to simulate the download.
+            if model_id.starts_with("Qm") || model_id.starts_with("bafy") {
+                download_model_from_ipfs(model_id, path).await?;
+                let bytes = fs::read(path).context("Failed to read model file after download")?;
+                Ok(bytes)
+            } else {
+                // Simulate model bytes for the sake of the demo when not a real CID
+                info!("Creating dummy model bytes for non-CID model ID: {}", model_id);
+                Ok(vec![0; 1024])
+            }
         }
     }
 }
 
 impl InferenceEngine for OnnxEngine {
-    fn execute(&self, model_id: &str, prompt: &str) -> Result<InferenceResult> {
+    async fn execute(&self, model_id: &str, prompt: &str) -> Result<InferenceResult> {
         info!("Initializing ONNX Runtime session for model: {}", model_id);
         let start = Instant::now();
 
         // 1. Simulate loading the model into memory
-        let _model_bytes = self.load_model(model_id)?;
+        let _model_bytes = self.load_model(model_id).await?;
 
         // 2. Simulate preprocessing the input prompt (tokenization, etc.)
         debug!("Preprocessing prompt: '{}'", prompt);
@@ -118,20 +130,20 @@ mod tests {
         assert_eq!(engine2.models_dir, models_dir_str);
     }
 
-    #[test]
-    fn test_load_model_missing() {
+    #[tokio::test]
+    async fn test_load_model_missing() {
         let dir = tempdir().unwrap();
         let models_dir = dir.path().to_str().unwrap();
         let engine = OnnxEngine::new(models_dir);
 
         // When model is missing, it should fallback to dummy bytes in the mock implementation
-        let model_bytes = engine.load_model("missing_model").unwrap();
+        let model_bytes = engine.load_model("missing_model").await.unwrap();
         assert_eq!(model_bytes.len(), 1024);
         assert!(model_bytes.iter().all(|&b| b == 0));
     }
 
-    #[test]
-    fn test_load_model_existing() {
+    #[tokio::test]
+    async fn test_load_model_existing() {
         let dir = tempdir().unwrap();
         let models_dir = dir.path().to_str().unwrap();
         let engine = OnnxEngine::new(models_dir);
@@ -141,12 +153,12 @@ mod tests {
         let dummy_content = b"fake ONNX model content";
         fs::write(&model_path, dummy_content).unwrap();
 
-        let model_bytes = engine.load_model(model_id).unwrap();
+        let model_bytes = engine.load_model(model_id).await.unwrap();
         assert_eq!(model_bytes, dummy_content);
     }
 
-    #[test]
-    fn test_execute() {
+    #[tokio::test]
+    async fn test_execute() {
         let dir = tempdir().unwrap();
         let models_dir = dir.path().to_str().unwrap();
         let engine = OnnxEngine::new(models_dir);
@@ -154,7 +166,7 @@ mod tests {
         let model_id = "test_model_1";
         let prompt = "test prompt 1";
 
-        let result = engine.execute(model_id, prompt).expect("Execute failed");
+        let result = engine.execute(model_id, prompt).await.expect("Execute failed");
 
         // Verify output data format
         assert!(result.data.contains(prompt));
