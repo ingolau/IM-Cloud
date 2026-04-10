@@ -117,10 +117,19 @@ describe("Provider API Endpoints", () => {
 
   it("POST /api/v1/provider/tasks/:task_id/result should submit the task result", async () => {
     // Task is already assigned to providerPubkey
+    const message = "submit-result-" + createdTaskId;
+    const signatureBytes = nacl.sign.detached(
+      new TextEncoder().encode(message),
+      providerKeypair.secretKey
+    );
+    const signature = bs58.encode(signatureBytes);
+
     const payload = {
       provider_pubkey: providerPubkey,
       result_data: "Inference response text",
       proof: "zk-proof-mock-data",
+      signature,
+      message,
     };
 
     const res = await request(server)
@@ -151,11 +160,22 @@ describe("Provider API Endpoints", () => {
     // Manually assign to correct provider
     db.updateTask(newTaskId, { status: "Assigned", providerPubkey: providerPubkey });
 
-    const wrongProviderPubkey = Keypair.generate().publicKey.toBase58();
+    const wrongProviderKeypair = Keypair.generate();
+    const wrongProviderPubkey = wrongProviderKeypair.publicKey.toBase58();
+
+    const message = "submit-result-" + newTaskId;
+    const signatureBytes = nacl.sign.detached(
+      new TextEncoder().encode(message),
+      wrongProviderKeypair.secretKey
+    );
+    const signature = bs58.encode(signatureBytes);
+
     const payload = {
       provider_pubkey: wrongProviderPubkey,
       result_data: "Inference response text",
       proof: "zk-proof-mock-data",
+      signature,
+      message,
     };
 
     const res = await request(server)
@@ -164,5 +184,77 @@ describe("Provider API Endpoints", () => {
 
     expect(res.status).toBe(403);
     expect(res.body).toHaveProperty("error", "Task assigned to a different provider");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/result should fail with invalid signature", async () => {
+    // Create and assign a new task
+    const resConsumer = await request(server).post("/api/v1/consumer/tasks").send({
+      consumer_pubkey: "11111111111111111111111111111111",
+      model_id: "llama3-8b",
+      prompt: "Invalid signature test",
+      bounty: 500,
+    });
+    const newTaskId = resConsumer.body.task_id;
+
+    db.updateTask(newTaskId, { status: "Assigned", providerPubkey: providerPubkey });
+
+    const message = "submit-result-" + newTaskId;
+    // Sign with wrong keypair
+    const wrongKeypair = Keypair.generate();
+    const signatureBytes = nacl.sign.detached(
+      new TextEncoder().encode(message),
+      wrongKeypair.secretKey
+    );
+    const signature = bs58.encode(signatureBytes);
+
+    const payload = {
+      provider_pubkey: providerPubkey,
+      result_data: "Inference response text",
+      proof: "zk-proof-mock-data",
+      signature,
+      message,
+    };
+
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${newTaskId}/result`)
+      .send(payload);
+
+    expect(res.status).toBe(401);
+    expect(res.body).toHaveProperty("error", "Invalid provider signature");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/result should fail with invalid message", async () => {
+    // Create and assign a new task
+    const resConsumer = await request(server).post("/api/v1/consumer/tasks").send({
+      consumer_pubkey: "11111111111111111111111111111111",
+      model_id: "llama3-8b",
+      prompt: "Invalid message test",
+      bounty: 500,
+    });
+    const newTaskId = resConsumer.body.task_id;
+
+    db.updateTask(newTaskId, { status: "Assigned", providerPubkey: providerPubkey });
+
+    const message = "wrong-message-" + newTaskId;
+    const signatureBytes = nacl.sign.detached(
+      new TextEncoder().encode(message),
+      providerKeypair.secretKey
+    );
+    const signature = bs58.encode(signatureBytes);
+
+    const payload = {
+      provider_pubkey: providerPubkey,
+      result_data: "Inference response text",
+      proof: "zk-proof-mock-data",
+      signature,
+      message,
+    };
+
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${newTaskId}/result`)
+      .send(payload);
+
+    expect(res.status).toBe(401);
+    expect(res.body).toHaveProperty("error", "Invalid signature message");
   });
 });

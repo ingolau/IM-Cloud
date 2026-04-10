@@ -34,6 +34,10 @@ router.post("/tasks/:task_id/claim", async (req: Request, res: Response): Promis
       return res.status(400).json({ error: "Missing authentication fields" });
     }
 
+    if (message !== "claim-task-" + taskId) {
+      return res.status(401).json({ error: "Invalid signature message" });
+    }
+
     const task = db.getTask(taskId);
     if (!task) {
       return res.status(404).json({ error: "Task not found" });
@@ -74,8 +78,22 @@ router.post("/tasks/:task_id/result", async (req: Request, res: Response): Promi
     const taskId = req.params.task_id as string;
     const { provider_pubkey, result_data, proof, signature, message } = req.body;
 
-    if (!provider_pubkey || !result_data || !proof) {
+    if (!provider_pubkey || !result_data || !proof || !signature || !message) {
       return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    if (message !== "submit-result-" + taskId) {
+      return res.status(401).json({ error: "Invalid signature message" });
+    }
+
+    const isValidSignature = nacl.sign.detached.verify(
+      new TextEncoder().encode(message),
+      bs58.decode(signature),
+      new PublicKey(provider_pubkey).toBytes()
+    );
+
+    if (!isValidSignature) {
+      return res.status(401).json({ error: "Invalid provider signature" });
     }
 
     const task = db.getTask(taskId);
