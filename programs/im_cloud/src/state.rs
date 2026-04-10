@@ -54,7 +54,7 @@ impl TaskEscrow {
         + (1 + 4 + Self::MAX_HASH_LENGTH); // result_hash Option
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, PartialEq, Eq)]
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, PartialEq, Eq, Debug)]
 pub enum TaskStatus {
     Pending,
     Assigned,

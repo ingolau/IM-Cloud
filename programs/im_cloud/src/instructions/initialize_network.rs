@@ -18,8 +18,16 @@ pub struct InitializeNetwork<'info> {
 }
 
 pub fn initialize_network_handler(ctx: Context<InitializeNetwork>, base_fee: u64, fee_recipient: Pubkey) -> Result<()> {
-    let config = &mut ctx.accounts.config;
-    config.admin_pubkey = ctx.accounts.admin.key();
+    initialize_network_logic(&mut ctx.accounts.config, ctx.accounts.admin.key(), base_fee, fee_recipient)
+}
+
+pub fn initialize_network_logic(
+    config: &mut NetworkConfig,
+    admin_pubkey: Pubkey,
+    base_fee: u64,
+    fee_recipient: Pubkey,
+) -> Result<()> {
+    config.admin_pubkey = admin_pubkey;
     config.base_fee = base_fee;
     config.fee_recipient = fee_recipient;
     Ok(())

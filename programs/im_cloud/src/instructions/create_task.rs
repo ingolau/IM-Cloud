@@ -48,12 +48,19 @@ pub fn create_task_handler(
     bounty_amount: u64,
     timeout_at: i64,
 ) -> Result<()> {
-    require!(model_id.len() <= TaskEscrow::MAX_MODEL_ID_LENGTH, ImCloudError::StringTooLong);
-    require!(input_hash.len() <= TaskEscrow::MAX_HASH_LENGTH, ImCloudError::StringTooLong);
-    require!(bounty_amount >= ctx.accounts.network_config.base_fee, ImCloudError::InsufficientBounty);
-    
     let current_time = Clock::get()?.unix_timestamp;
-    require!(timeout_at > current_time, ImCloudError::InvalidTimeout);
+    
+    create_task_logic(
+        &mut ctx.accounts.task_account,
+        ctx.accounts.consumer.key(),
+        task_id,
+        model_id,
+        input_hash,
+        bounty_amount,
+        ctx.accounts.network_config.base_fee,
+        timeout_at,
+        current_time,
+    )?;
 
     // Transfer bounty tokens to escrow
     let cpi_accounts = Transfer {
@@ -65,9 +72,27 @@ pub fn create_task_handler(
     let cpi_ctx = CpiContext::new(cpi_program, cpi_accounts);
     transfer(cpi_ctx, bounty_amount)?;
 
-    let task = &mut ctx.accounts.task_account;
+    Ok(())
+}
+
+pub fn create_task_logic(
+    task: &mut TaskEscrow,
+    consumer_pubkey: Pubkey,
+    task_id: [u8; 32],
+    model_id: String,
+    input_hash: String,
+    bounty_amount: u64,
+    base_fee: u64,
+    timeout_at: i64,
+    current_time: i64,
+) -> Result<()> {
+    require!(model_id.len() <= TaskEscrow::MAX_MODEL_ID_LENGTH, ImCloudError::StringTooLong);
+    require!(input_hash.len() <= TaskEscrow::MAX_HASH_LENGTH, ImCloudError::StringTooLong);
+    require!(bounty_amount >= base_fee, ImCloudError::InsufficientBounty);
+    require!(timeout_at > current_time, ImCloudError::InvalidTimeout);
+
     task.task_id = task_id;
-    task.consumer_pubkey = ctx.accounts.consumer.key();
+    task.consumer_pubkey = consumer_pubkey;
     task.assigned_provider = None;
     task.model_id = model_id;
     task.input_hash = input_hash;
