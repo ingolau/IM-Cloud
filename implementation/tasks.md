@@ -11,7 +11,7 @@
 - [x] Task 2.1: Implement Solana on-chain state (Node Registry, Escrow)
 - [x] Task 2.2: Implement Solana task queue & routing logic
 - [x] Task 2.3: Implement SPL token micropayments & verification layer
-- [ ] Task 2.4: Implement off-chain indexer/relay functionality
+- [x] Task 2.4: Implement off-chain indexer/relay functionality
 - [ ] Task 2.5: Implement provider client hardware registration & task listening
 - [ ] Task 2.6: Implement provider client AI inference engine (ONNX/TensorRT)
 
@@ -22,7 +22,7 @@
 - [ ] Task 3.4: End-to-end task execution and payment settlement
 
 ## Phase 4: Testing & Documentation
-- [ ] Task 4.1: Write unit tests for Solana program
+- [x] Task 4.1: Write unit tests for Solana program
 - [ ] Task 4.2: Write unit and integration tests for off-chain relay and client
 - [ ] Task 4.3: Write comprehensive API documentation
 - [ ] Task 4.4: Write deployment and user guides

@@ -1,0 +1,28 @@
+import express from "express";
+import cors from "cors";
+import http from "http";
+import { config } from "./config";
+import consumerRoutes from "./routes/consumer";
+import providerRoutes from "./routes/provider";
+import { initWebSocketServer } from "./events";
+import { indexer } from "./services/indexer";
+
+const app = express();
+const server = http.createServer(app);
+
+initWebSocketServer(server);
+indexer.start();
+
+app.use(cors());
+app.use(express.json());
+
+app.use("/api/v1/consumer", consumerRoutes);
+app.use("/api/v1/provider", providerRoutes);
+
+app.get("/health", (req, res) => {
+  res.json({ status: "ok" });
+});
+
+server.listen(config.port, () => {
+  console.log(`Relay API server listening on port ${config.port}`);
+});
