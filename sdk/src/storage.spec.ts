@@ -10,9 +10,15 @@ describe("StorageClient", () => {
   });
 
   it("should fetch mocked data when uri starts with ipfs://mockHash", async () => {
+    const mockData = "Mocked data because PINATA key was missing";
+    mockedAxios.get.mockResolvedValueOnce({ data: mockData });
+
     const result = await storageClient.fetch("ipfs://mockHash-12345");
     expect(result.data.toString()).toBe("Mocked data because PINATA key was missing");
-    expect(mockedAxios.get).not.toHaveBeenCalled();
+    expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+    expect(mockedAxios.get).toHaveBeenCalledWith("https://ipfs.io/ipfs/mockHash-12345", {
+      responseType: "arraybuffer",
+    });
   });
 
   it("should fetch data from ipfs:// URI", async () => {

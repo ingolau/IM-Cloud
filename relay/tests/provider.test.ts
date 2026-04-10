@@ -4,6 +4,7 @@ import { db } from "../src/db";
 import nacl from "tweetnacl";
 import bs58 from "bs58";
 import { Keypair } from "@solana/web3.js";
+import crypto from "crypto";
 
 beforeAll((done) => {
   server.listen(0, done);
@@ -192,7 +193,10 @@ describe("Provider API Endpoints", () => {
   });
 
   it("POST /api/v1/provider/tasks/:task_id/result should fail for non-existent task", async () => {
-    const message = "submit-result-nonexistent";
+    const result_data = "Result";
+    const proof = "Proof";
+    const dataHash = crypto.createHash("sha256").update(result_data).digest("hex");
+    const message = `submit-result-nonexistent-${dataHash}-${proof}`;
     const signatureBytes = nacl.sign.detached(
       new TextEncoder().encode(message),
       providerKeypair.secretKey
@@ -201,8 +205,8 @@ describe("Provider API Endpoints", () => {
 
     const payload = {
       provider_pubkey: providerPubkey,
-      result_data: "Result",
-      proof: "Proof",
+      result_data,
+      proof,
       signature,
       message,
     };
@@ -223,7 +227,10 @@ describe("Provider API Endpoints", () => {
     const resConsumer = await request(server).post("/api/v1/consumer/tasks").send(payloadConsumer);
     const newTaskId = resConsumer.body.task_id;
 
-    const message = "submit-result-" + newTaskId;
+    const result_data = "Result";
+    const proof = "Proof";
+    const dataHash = crypto.createHash("sha256").update(result_data).digest("hex");
+    const message = `submit-result-${newTaskId}-${dataHash}-${proof}`;
     const signatureBytes = nacl.sign.detached(
       new TextEncoder().encode(message),
       providerKeypair.secretKey
@@ -232,8 +239,8 @@ describe("Provider API Endpoints", () => {
 
     const payload = {
       provider_pubkey: providerPubkey,
-      result_data: "Result",
-      proof: "Proof",
+      result_data,
+      proof,
       signature,
       message,
     };
@@ -247,7 +254,10 @@ describe("Provider API Endpoints", () => {
 
   it("POST /api/v1/provider/tasks/:task_id/result should submit the task result", async () => {
     // Task is already assigned to providerPubkey
-    const message = "submit-result-" + createdTaskId;
+    const result_data = "Inference response text";
+    const proof = "zk-proof-mock-data";
+    const dataHash = crypto.createHash("sha256").update(result_data).digest("hex");
+    const message = `submit-result-${createdTaskId}-${dataHash}-${proof}`;
     const signatureBytes = nacl.sign.detached(
       new TextEncoder().encode(message),
       providerKeypair.secretKey
@@ -256,8 +266,8 @@ describe("Provider API Endpoints", () => {
 
     const payload = {
       provider_pubkey: providerPubkey,
-      result_data: "Inference response text",
-      proof: "zk-proof-mock-data",
+      result_data,
+      proof,
       signature,
       message,
     };
@@ -293,7 +303,10 @@ describe("Provider API Endpoints", () => {
     const wrongProviderKeypair = Keypair.generate();
     const wrongProviderPubkey = wrongProviderKeypair.publicKey.toBase58();
 
-    const message = "submit-result-" + newTaskId;
+    const result_data = "Inference response text";
+    const proof = "zk-proof-mock-data";
+    const dataHash = crypto.createHash("sha256").update(result_data).digest("hex");
+    const message = `submit-result-${newTaskId}-${dataHash}-${proof}`;
     const signatureBytes = nacl.sign.detached(
       new TextEncoder().encode(message),
       wrongProviderKeypair.secretKey
@@ -302,8 +315,8 @@ describe("Provider API Endpoints", () => {
 
     const payload = {
       provider_pubkey: wrongProviderPubkey,
-      result_data: "Inference response text",
-      proof: "zk-proof-mock-data",
+      result_data,
+      proof,
       signature,
       message,
     };
@@ -328,7 +341,10 @@ describe("Provider API Endpoints", () => {
 
     db.updateTask(newTaskId, { status: "Assigned", providerPubkey: providerPubkey });
 
-    const message = "submit-result-" + newTaskId;
+    const result_data = "Inference response text";
+    const proof = "zk-proof-mock-data";
+    const dataHash = crypto.createHash("sha256").update(result_data).digest("hex");
+    const message = `submit-result-${newTaskId}-${dataHash}-${proof}`;
     // Sign with wrong keypair
     const wrongKeypair = Keypair.generate();
     const signatureBytes = nacl.sign.detached(
@@ -339,8 +355,8 @@ describe("Provider API Endpoints", () => {
 
     const payload = {
       provider_pubkey: providerPubkey,
-      result_data: "Inference response text",
-      proof: "zk-proof-mock-data",
+      result_data,
+      proof,
       signature,
       message,
     };
@@ -365,7 +381,10 @@ describe("Provider API Endpoints", () => {
 
     db.updateTask(newTaskId, { status: "Assigned", providerPubkey: providerPubkey });
 
-    const message = "wrong-message-" + newTaskId;
+    const result_data = "Inference response text";
+    const proof = "zk-proof-mock-data";
+    const dataHash = crypto.createHash("sha256").update(result_data).digest("hex");
+    const message = `wrong-message-${newTaskId}-${dataHash}-${proof}`;
     const signatureBytes = nacl.sign.detached(
       new TextEncoder().encode(message),
       providerKeypair.secretKey
@@ -374,8 +393,8 @@ describe("Provider API Endpoints", () => {
 
     const payload = {
       provider_pubkey: providerPubkey,
-      result_data: "Inference response text",
-      proof: "zk-proof-mock-data",
+      result_data,
+      proof,
       signature,
       message,
     };
@@ -386,5 +405,56 @@ describe("Provider API Endpoints", () => {
 
     expect(res.status).toBe(401);
     expect(res.body).toHaveProperty("error", "Invalid signature message");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/claim should fail with invalid pubkey", async () => {
+    const resConsumer = await request(server).post("/api/v1/consumer/tasks").send({
+      consumer_pubkey: "11111111111111111111111111111111",
+      model_id: "llama3-8b",
+      prompt: "Invalid pubkey test",
+      bounty: 500,
+    });
+    const newTaskId = resConsumer.body.task_id;
+
+    const payload = {
+      provider_pubkey: "invalid_pubkey",
+      signature: "signature",
+      message: "claim-task-" + newTaskId,
+    };
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${newTaskId}/claim`)
+      .send(payload);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("error", "Invalid provider_pubkey format");
+  });
+
+  it("POST /api/v1/provider/tasks/:task_id/result should fail with invalid pubkey", async () => {
+    const resConsumer = await request(server).post("/api/v1/consumer/tasks").send({
+      consumer_pubkey: "11111111111111111111111111111111",
+      model_id: "llama3-8b",
+      prompt: "Invalid pubkey test",
+      bounty: 500,
+    });
+    const newTaskId = resConsumer.body.task_id;
+    db.updateTask(newTaskId, { status: "Assigned", providerPubkey: "invalid_pubkey" });
+
+    const result_data = "Result";
+    const proof = "Proof";
+    const dataHash = crypto.createHash("sha256").update(result_data).digest("hex");
+
+    const payload = {
+      provider_pubkey: "invalid_pubkey",
+      result_data,
+      proof,
+      signature: "signature",
+      message: `submit-result-${newTaskId}-${dataHash}-${proof}`,
+    };
+    const res = await request(server)
+      .post(`/api/v1/provider/tasks/${newTaskId}/result`)
+      .send(payload);
+
+    expect(res.status).toBe(400);
+    expect(res.body).toHaveProperty("error", "Invalid provider_pubkey format");
   });
 });

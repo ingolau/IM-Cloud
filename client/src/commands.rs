@@ -10,6 +10,7 @@ use solana_sdk::{
 };
 use std::path::Path;
 use std::time::Duration;
+use sha2::Digest;
 use tokio::time::sleep;
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -188,7 +189,11 @@ async fn claim_and_execute_task(
 
     info!("Inference complete. Submitting result to relay...");
 
-    let res_msg_str = format!("submit-result-{}", task.task_id);
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(inference_result.data.as_bytes());
+    let data_hash = hex::encode(hasher.finalize());
+
+    let res_msg_str = format!("submit-result-{}-{}-{}", task.task_id, data_hash, inference_result.proof);
     let res_sig = keypair.sign_message(res_msg_str.as_bytes());
 
     let result_req = SubmitResultRequest {

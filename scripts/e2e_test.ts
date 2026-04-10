@@ -1,6 +1,7 @@
 import { spawn } from "child_process";
 import { Keypair } from "@solana/web3.js";
 import { IMCloudClient } from "../sdk/src/client";
+import { storageClient } from "../sdk/src/storage";
 import { app, server } from "../relay/src/index";
 import * as path from "path";
 
@@ -38,6 +39,14 @@ async function runE2E() {
   await new Promise((resolve) => setTimeout(resolve, 5000));
 
   try {
+    const originalFetch = storageClient.fetch;
+    storageClient.fetch = async (uri: string) => {
+      if (uri.startsWith("ipfs://mockHash")) {
+        return { data: Buffer.from("Mocked data because PINATA key was missing") };
+      }
+      return originalFetch.call(storageClient, uri);
+    };
+
     // 3. Setup Consumer SDK
     console.log("🧑‍💻 Setup Consumer SDK...");
     const consumerWallet = Keypair.generate();

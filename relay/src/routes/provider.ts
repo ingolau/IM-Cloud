@@ -48,11 +48,18 @@ router.post("/tasks/:task_id/claim", async (req: Request, res: Response): Promis
       return res.status(400).json({ error: "Task is not available" });
     }
 
+    let pubkeyBytes: Uint8Array;
+    try {
+      pubkeyBytes = new PublicKey(provider_pubkey).toBytes();
+    } catch (e) {
+      return res.status(400).json({ error: "Invalid provider_pubkey format" });
+    }
+
     // Verify ED25519 signature of the provider to authenticate
     const isValidSignature = nacl.sign.detached.verify(
       new TextEncoder().encode(message),
       bs58.decode(signature),
-      new PublicKey(provider_pubkey).toBytes()
+      pubkeyBytes
     );
 
     if (!isValidSignature) {
@@ -83,14 +90,24 @@ router.post("/tasks/:task_id/result", async (req: Request, res: Response): Promi
       return res.status(400).json({ error: "Missing required fields" });
     }
 
-    if (message !== "submit-result-" + taskId) {
+    const dataHash = crypto.createHash("sha256").update(result_data).digest("hex");
+    const expectedMessage = `submit-result-${taskId}-${dataHash}-${proof}`;
+
+    if (message !== expectedMessage) {
       return res.status(401).json({ error: "Invalid signature message" });
+    }
+
+    let pubkeyBytes: Uint8Array;
+    try {
+      pubkeyBytes = new PublicKey(provider_pubkey).toBytes();
+    } catch (e) {
+      return res.status(400).json({ error: "Invalid provider_pubkey format" });
     }
 
     const isValidSignature = nacl.sign.detached.verify(
       new TextEncoder().encode(message),
       bs58.decode(signature),
-      new PublicKey(provider_pubkey).toBytes()
+      pubkeyBytes
     );
 
     if (!isValidSignature) {
