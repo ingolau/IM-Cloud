@@ -1,0 +1,7 @@
+db/
+bin/
+obj/
+*.user
+*.log
+.autocode/
+.env
