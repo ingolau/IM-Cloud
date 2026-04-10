@@ -7,11 +7,11 @@ pub struct Cli {
     pub command: Commands,
 
     /// URL for the Off-chain Relay
-    #[arg(short, long, default_value = "http://localhost:3000")]
+    #[arg(short = 'l', long, default_value = "http://localhost:3000")]
     pub relay_url: String,
 
     /// RPC URL for Solana
-    #[arg(short, long, default_value = "http://127.0.0.1:8899")]
+    #[arg(short = 'r', long, default_value = "http://127.0.0.1:8899")]
     pub rpc_url: String,
 
     /// Path to the provider's keypair JSON file

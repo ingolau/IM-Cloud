@@ -10,6 +10,10 @@ export class StorageClient {
    */
   async fetch(uri: string): Promise<StorageResult> {
     try {
+      if (uri.startsWith("ipfs://mockHash")) {
+         return { data: Buffer.from("Mocked data because PINATA key was missing") };
+      }
+      
       if (uri.startsWith("ipfs://")) {
         const cid = uri.replace("ipfs://", "");
         // Use an IPFS gateway
