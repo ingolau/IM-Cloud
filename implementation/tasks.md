@@ -18,8 +18,8 @@
 ## Phase 3: Integration
 - [x] Task 3.1: Integrate decentralized storage (IPFS/Arweave) for models & results
 - [x] Task 3.2: API integration between consumer SDK and off-chain relay
-- [ ] Task 3.3: API integration between provider client and Solana RPC/Relay
-- [ ] Task 3.4: End-to-end task execution and payment settlement
+- [x] Task 3.3: API integration between provider client and Solana RPC/Relay
+- [x] Task 3.4: End-to-end task execution and payment settlement
 
 ## Phase 4: Testing & Documentation
 - [x] Task 4.1: Write unit tests for Solana program
