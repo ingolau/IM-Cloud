@@ -1,0 +1,29 @@
+FROM rust:1.70-slim AS builder
+
+WORKDIR /usr/src/app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy workspace
+COPY Cargo.toml Cargo.lock* ./
+COPY programs/ ./programs/
+COPY client/ ./client/
+
+# Build client binary
+RUN cargo build --release -p im-cloud-provider
+
+# Production image
+FROM debian:bullseye-slim
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /usr/src/app/target/release/im-cloud-provider /usr/local/bin/
+
+CMD ["im-cloud-provider"]

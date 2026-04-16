@@ -1,0 +1,25 @@
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Install pnpm
+RUN npm install -g pnpm
+
+# Copy workspace configuration and package files
+COPY pnpm-workspace.yaml package.json ./
+COPY relay/package.json ./relay/
+
+# Install dependencies (ignoring scripts to speed up build)
+RUN pnpm install --filter @im-cloud/relay...
+
+# Copy source code
+COPY relay/ ./relay/
+
+# Build relay
+WORKDIR /app/relay
+RUN pnpm run build
+
+EXPOSE 3001
+
+# Start the relay
+CMD ["npm", "run", "start"]
