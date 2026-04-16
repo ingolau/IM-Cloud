@@ -56,7 +56,7 @@ impl OnnxEngine {
             // Assuming model_id is an IPFS CID, or we could have a mapping.
             // For the sake of the demo, we try to download if it looks like a CID,
             // otherwise we just create a dummy file to simulate the download.
-            if model_id.starts_with("Qm") || model_id.starts_with("bafy") {
+            if model_id.starts_with("Qm") || model_id.starts_with("bafy") || model_id.starts_with("hf:") {
                 download_model_from_ipfs(model_id, path).await?;
                 let bytes = fs::read(path).context("Failed to read model file after download")?;
                 Ok(bytes)
