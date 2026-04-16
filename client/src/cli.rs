@@ -4,7 +4,7 @@ use clap::{Parser, Subcommand};
 #[command(author, version, about, long_about = None)]
 pub struct Cli {
     #[command(subcommand)]
-    pub command: Commands,
+    pub command: Option<Commands>,
 
     /// URL for the Off-chain Relay
     #[arg(short = 'l', long, default_value = "http://localhost:3000")]
@@ -47,7 +47,7 @@ mod tests {
     fn test_cli_parse_register() {
         let args = vec!["im-cloud-provider", "register"];
         let cli = Cli::parse_from(args);
-        match cli.command {
+        match cli.command.unwrap() {
             Commands::Register { gpu_model, vram_gb, performance_score } => {
                 assert_eq!(gpu_model, "RTX 4090");
                 assert_eq!(vram_gb, 24);
@@ -75,7 +75,7 @@ mod tests {
             "100",
         ];
         let cli = Cli::parse_from(args);
-        match cli.command {
+        match cli.command.unwrap() {
             Commands::Listen { min_bounty } => {
                 assert_eq!(min_bounty, 100);
             }
