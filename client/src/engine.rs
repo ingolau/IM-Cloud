@@ -1,10 +1,14 @@
 use crate::storage::download_model_from_ipfs;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use log::{debug, info, warn};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
+use std::process::Command;
+use std::env::consts::OS;
+use serde_json::json;
+use reqwest::Client;
 
 /// Output of an inference execution.
 #[derive(Debug, Clone)]
@@ -105,6 +109,150 @@ impl InferenceEngine for OnnxEngine {
             data: result_data,
             proof,
         })
+    }
+}
+
+pub struct OllamaEngine {
+    api_url: String,
+    client: Client,
+}
+
+impl OllamaEngine {
+    pub fn new(host: &str) -> Self {
+        Self {
+            api_url: format!("{}/api", host.trim_end_matches('/')),
+            client: Client::new(),
+        }
+    }
+    
+    async fn ensure_model(&self, model_id: &str) -> Result<()> {
+        let url = format!("{}/pull", self.api_url);
+        
+        info!("Ensuring model '{}' is downloaded in Ollama...", model_id);
+        
+        let res = self.client.post(&url)
+            .json(&json!({ "name": model_id }))
+            .send()
+            .await?;
+            
+        if !res.status().is_success() {
+            let err = res.text().await?;
+            return Err(anyhow!("Failed to pull model: {}", err));
+        }
+        Ok(())
+    }
+}
+
+impl InferenceEngine for OllamaEngine {
+    async fn execute(&self, model_id: &str, prompt: &str) -> Result<InferenceResult> {
+        let start = Instant::now();
+
+        // 1. Ensure the provider node has the model downloaded
+        self.ensure_model(model_id).await?;
+
+        // 2. Send the task to local Ollama
+        let url = format!("{}/generate", self.api_url);
+        let body = json!({
+            "model": model_id,
+            "prompt": prompt,
+            "stream": false
+        });
+
+        info!("Sending prompt to local Ollama instance for model: {}", model_id);
+        let res = self.client.post(&url).json(&body).send().await?;
+        
+        if !res.status().is_success() {
+            let err = res.text().await?;
+            return Err(anyhow!("Ollama generation failed: {}", err));
+        }
+
+        let json_res: serde_json::Value = res.json().await?;
+        let generated_text = json_res["response"].as_str().unwrap_or("").to_string();
+
+        // 3. Generate the Proof of Inference (Hash)
+        let mut hasher = Sha256::new();
+        hasher.update(generated_text.as_bytes());
+        let proof = hex::encode(hasher.finalize());
+
+        let duration = start.elapsed();
+        info!("Ollama Inference completed in {:?}", duration);
+
+        Ok(InferenceResult {
+            data: generated_text,
+            proof,
+        })
+    }
+}
+
+pub async fn ensure_ollama_installed() -> Result<()> {
+    // 1. Check if the API is already responsive
+    let client = Client::new();
+    if client.get("http://localhost:11434").send().await.is_ok() {
+        info!("Ollama is already running locally.");
+        return Ok(());
+    }
+
+    // 2. Check if installed but not running
+    if Command::new("ollama").arg("--version").output().is_ok() {
+        info!("Ollama is installed but not running. Starting Ollama in the background...");
+        Command::new("ollama").arg("serve").spawn()?;
+        tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
+        return Ok(());
+    }
+
+    // 3. Not installed. Auto-install based on OS.
+    warn!("Ollama not found in PATH or running. Initiating auto-installation...");
+
+    match OS {
+        "windows" => {
+            info!("Downloading Ollama for Windows...");
+            let installer_path = "OllamaSetup.exe";
+            
+            // Download the executable
+            let response = client.get("https://ollama.com/download/OllamaSetup.exe").send().await?;
+            let bytes = response.bytes().await?;
+            std::fs::write(installer_path, &bytes)?;
+
+            info!("Running Windows Installer (This may prompt for Admin permissions)...");
+            // Execute the installer
+            let mut child = Command::new(installer_path)
+                .spawn()
+                .map_err(|e| anyhow!("Failed to launch installer: {}", e))?;
+            
+            child.wait()?; // Wait for installation to finish
+            
+            // Try to clean up, but ignore errors if locked
+            let _ = std::fs::remove_file(installer_path);
+            
+            info!("Ollama installed successfully! Starting background service...");
+            // Ollama setup usually starts the app or puts it in PATH, but let's try to run it
+            let _ = Command::new("ollama").arg("serve").spawn();
+        },
+        "linux" | "macos" => {
+            info!("Installing Ollama for Unix via curl script...");
+            let status = Command::new("sh")
+                .arg("-c")
+                .arg("curl -fsSL https://ollama.com/install.sh | sh")
+                .status()?;
+            
+            if !status.success() {
+                return Err(anyhow!("Unix installation script failed"));
+            }
+            let _ = Command::new("ollama").arg("serve").spawn();
+        },
+        _ => {
+            return Err(anyhow!("Unsupported Operating System for auto-install"));
+        }
+    }
+
+    // Give it a moment to boot up
+    tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
+    
+    if client.get("http://localhost:11434").send().await.is_ok() {
+        info!("Ollama background service is up and running!");
+        Ok(())
+    } else {
+        Err(anyhow!("Ollama was installed but the API is still unreachable on port 11434."))
     }
 }
 

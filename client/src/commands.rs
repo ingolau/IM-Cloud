@@ -1,4 +1,4 @@
-use crate::engine::{InferenceEngine, OnnxEngine};
+use crate::engine::{InferenceEngine, OllamaEngine, OnnxEngine, ensure_ollama_installed};
 use anyhow::Result;
 use log::{debug, error, info};
 use reqwest::Client;
@@ -106,12 +106,18 @@ pub async fn listen(
     keypair_path: &str,
     min_bounty: u64,
 ) -> Result<()> {
+    if let Err(e) = ensure_ollama_installed().await {
+        error!("Ollama installation failed or could not be started: {}", e);
+        error!("You may need to manually install Ollama from https://ollama.com");
+    }
+
     let keypair = load_or_create_keypair(keypair_path)?;
     info!("Provider Pubkey: {}", keypair.pubkey());
     info!("Starting provider client loop...");
     info!("Listening to relay at {} for tasks...", relay_url);
 
     let client = Client::new();
+    let engine = OllamaEngine::new("http://localhost:11434");
 
     loop {
         // Fetch pending tasks
@@ -130,7 +136,7 @@ pub async fn listen(
                         for task in tasks {
                             // Try to claim task
                             if let Err(e) =
-                                claim_and_execute_task(&client, relay_url, &keypair, task).await
+                                claim_and_execute_task(&client, relay_url, &keypair, task, &engine).await
                             {
                                 error!("Failed to process task: {}", e);
                             }
@@ -149,11 +155,12 @@ pub async fn listen(
     }
 }
 
-async fn claim_and_execute_task(
+async fn claim_and_execute_task<E: InferenceEngine>(
     client: &Client,
     relay_url: &str,
     keypair: &Keypair,
     task: PendingTask,
+    engine: &E,
 ) -> Result<()> {
     info!(
         "Attempting to claim task {} (Bounty: {})",
@@ -183,8 +190,6 @@ async fn claim_and_execute_task(
         task.task_id
     );
 
-    // Initialize inference engine (this would typically be ONNX or TensorRT)
-    let engine = OnnxEngine::new("./models");
     let inference_result = engine.execute(&task.model_id, &task.prompt).await?;
 
     info!("Inference complete. Submitting result to relay...");
@@ -303,7 +308,7 @@ mod tests {
         };
         
         let client = Client::new();
-        let result = claim_and_execute_task(&client, &server.url(), &keypair, task).await;
+        let engine = OnnxEngine::new("./models"); let result = claim_and_execute_task(&client, &server.url(), &keypair, task, &engine).await;
         
         assert!(result.is_ok());
         claim_mock.assert_async().await;
@@ -332,7 +337,7 @@ mod tests {
         };
         
         let client = Client::new();
-        let result = claim_and_execute_task(&client, &server.url(), &keypair, task).await;
+        let engine = OnnxEngine::new("./models"); let result = claim_and_execute_task(&client, &server.url(), &keypair, task, &engine).await;
         
         // Function returns Ok(()) to continue the loop even when claim fails
         assert!(result.is_ok());
@@ -368,7 +373,7 @@ mod tests {
         };
         
         let client = Client::new();
-        let result = claim_and_execute_task(&client, &server.url(), &keypair, task).await;
+        let engine = OnnxEngine::new("./models"); let result = claim_and_execute_task(&client, &server.url(), &keypair, task, &engine).await;
         
         // Function returns Ok(()) to continue the loop even when submitting fails
         assert!(result.is_ok());
@@ -405,7 +410,7 @@ mod tests {
         };
         
         let client = Client::new();
-        let result = claim_and_execute_task(&client, &server.url(), &keypair, task).await;
+        let engine = OnnxEngine::new("./models"); let result = claim_and_execute_task(&client, &server.url(), &keypair, task, &engine).await;
         
         // Should return an error because it failed to parse the JSON
         assert!(result.is_err());
