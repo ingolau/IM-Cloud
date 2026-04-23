@@ -44,6 +44,7 @@ router.post("/tasks", async (req: Request, res: Response): Promise<any> => {
 
     return res.json({ task_id: taskId, tx_payload: txPayload });
   } catch (err: any) {
+    console.error("Error creating task:", err);
     return res.status(500).json({ error: err.message });
   }
 });

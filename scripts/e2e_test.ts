@@ -58,8 +58,8 @@ async function runE2E() {
     // 4. Submit Task
     console.log("📝 Submitting Task...");
     const task = await sdkClient.submitTask({
-      modelId: "llama3-8b",
-      prompt: "Hello, Provider! This is an E2E test.",
+      modelId: "qwen2:0.5b",
+      prompt: "Tell me a short joke about a programmer.",
       bounty: 100,
     });
 
@@ -77,6 +77,9 @@ async function runE2E() {
     console.log("✅ E2E Test Passed!");
   } catch (err: any) {
     console.error("❌ E2E Test Failed:", err.message);
+    if (err.response) {
+      console.error("Response data:", err.response.data);
+    }
     process.exitCode = 1;
   } finally {
     console.log("🛑 Cleaning up...");

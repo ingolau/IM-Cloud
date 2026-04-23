@@ -198,6 +198,11 @@ pub async fn ensure_ollama_installed() -> Result<()> {
         Command::new("ollama").arg("serve").spawn()?;
         tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
         return Ok(());
+    } else if Path::new("ollama.exe").exists() && Command::new("./ollama.exe").arg("--version").output().is_ok() {
+        info!("Local portable Ollama found. Starting...");
+        Command::new("./ollama.exe").arg("serve").spawn()?;
+        tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
+        return Ok(());
     }
 
     // 3. Not installed. Auto-install based on OS.
@@ -205,17 +210,26 @@ pub async fn ensure_ollama_installed() -> Result<()> {
 
     match OS {
         "windows" => {
-            info!("Downloading Ollama for Windows...");
+            let installer_url = std::env::var("OLLAMA_INSTALLER_URL")
+                .unwrap_or_else(|_| "https://ollama.com/download/OllamaSetup.exe".to_string());
+                
+            info!("Downloading Ollama for Windows via curl...");
             let installer_path = "OllamaSetup.exe";
             
-            // Download the executable
-            let response = client.get("https://ollama.com/download/OllamaSetup.exe").send().await?;
-            let bytes = response.bytes().await?;
-            std::fs::write(installer_path, &bytes)?;
+            let status = Command::new("curl")
+                .arg("-L")
+                .arg("-o")
+                .arg(installer_path)
+                .arg(&installer_url)
+                .status()?;
+                
+            if !status.success() {
+                return Err(anyhow!("Failed to download OllamaSetup.exe"));
+            }
 
             info!("Running Windows Installer (This may prompt for Admin permissions)...");
             // Execute the installer
-            let mut child = Command::new(installer_path)
+            let mut child = Command::new(format!("./{}", installer_path))
                 .spawn()
                 .map_err(|e| anyhow!("Failed to launch installer: {}", e))?;
             
@@ -226,7 +240,8 @@ pub async fn ensure_ollama_installed() -> Result<()> {
             
             info!("Ollama installed successfully! Starting background service...");
             // Ollama setup usually starts the app or puts it in PATH, but let's try to run it
-            let _ = Command::new("ollama").arg("serve").spawn();
+            let exec_name = if std::path::Path::new("ollama.exe").exists() { "./ollama.exe" } else { "ollama" };
+            let _ = Command::new(exec_name).arg("serve").spawn();
         },
         "linux" | "macos" => {
             info!("Installing Ollama for Unix via curl script...");

@@ -15,6 +15,7 @@ indexer.start();
 
 app.use(cors());
 app.use(express.json());
+app.use(express.static('public'));
 
 app.use("/api/v1/consumer", consumerRoutes);
 app.use("/api/v1/provider", providerRoutes);
