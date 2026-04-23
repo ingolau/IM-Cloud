@@ -10,29 +10,11 @@ services:
       - "3001:3001"
     environment:
       - PORT=3001
+      - NODE_ENV=production
       - SOLANA_RPC_URL=${SOLANA_RPC_URL:-https://api.devnet.solana.com}
       - PINATA_API_KEY=${PINATA_API_KEY}
       - PINATA_SECRET_API_KEY=${PINATA_SECRET_API_KEY}
       - RELAY_KEYPAIR_PATH=/app/config/relay-keypair.json
-    volumes:
-      - ./config:/app/config:ro
-    restart: unless-stopped
-    networks:
-      - im-cloud-network
-
-  provider:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.provider
-    container_name: im-cloud-provider
-    depends_on:
-      - relay
-    environment:
-      - RUST_LOG=info
-    # Overriding the default command to register then listen
-    command: >
-      sh -c "im-cloud-provider register --keypair /app/config/provider-keypair.json --gpu 'Docker Node' && \
-             im-cloud-provider listen --keypair /app/config/provider-keypair.json --relay-url http://relay:3001 --rpc-url ${SOLANA_RPC_URL:-https://api.devnet.solana.com}"
     volumes:
       - ./config:/app/config:ro
     restart: unless-stopped
