@@ -1,22 +1,66 @@
 version: '3.8'
 
+# ──────────────────────────────────────────────────────────
+# IM-Cloud Local Deployment (Docker Compose) — Windows
+#
+# Starts a local Solana test validator with the IM-Cloud
+# program pre-deployed, plus the off-chain Relay server.
+#
+# Usage (PowerShell):
+#   docker compose up --build          # build & start
+#   docker compose up --build -d       # build & start (detached)
+#   docker compose down                # stop
+#   docker compose logs -f             # follow logs
+#
+# Services:
+#   solana  - local test validator on :8899 with the program loaded
+#   relay   - off-chain API + WebSocket server on :3001
+# ──────────────────────────────────────────────────────────
+
 services:
+  # -- Solana Test Validator --------------------------------
+  solana:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.solana
+    container_name: im-cloud-solana
+    ports:
+      - "8899:8899"   # JSON-RPC
+      - "8900:8900"   # WebSocket (for subscription listeners)
+    # Solana test validator needs significant memory.
+    # If it crashes with exit code 101, increase Docker Desktop's
+    # memory limit (Settings > Resources > Memory) to at least 8GB.
+    deploy:
+      resources:
+        limits:
+          memory: 8g
+    healthcheck:
+      test: ["CMD-SHELL", "solana slot --url http://localhost:8899 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - im-cloud-network
+
+  # -- Off-Chain Relay --------------------------------------
   relay:
     build:
       context: .
       dockerfile: docker/Dockerfile.relay
     container_name: im-cloud-relay
     ports:
-      - "3001:3001"
+      - "3001:3001"   # REST API + WebSocket
     environment:
       - PORT=3001
       - NODE_ENV=production
-      - SOLANA_RPC_URL=${SOLANA_RPC_URL:-https://api.devnet.solana.com}
-      - PINATA_API_KEY=${PINATA_API_KEY}
-      - PINATA_SECRET_API_KEY=${PINATA_SECRET_API_KEY}
-      - RELAY_KEYPAIR_PATH=/app/config/relay-keypair.json
-    volumes:
-      - ./config:/app/config:ro
+      - SOLANA_RPC_URL=http://solana:8899
+      - PINATA_API_KEY=${PINATA_API_KEY:-}
+      - PINATA_SECRET_API_KEY=${PINATA_SECRET_API_KEY:-}
+      - RELAY_KEYPAIR_PATH=
+    depends_on:
+      solana:
+        condition: service_healthy
     restart: unless-stopped
     networks:
       - im-cloud-network

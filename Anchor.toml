@@ -1,0 +1,19 @@
+[features]
+seeds = false
+skip-lint = false
+
+# NOTE: This program ID is a placeholder.
+# After running `anchor build`, run `anchor keys sync` to update it
+# with the actual keypair-derived ID from target/deploy/im_cloud-keypair.json
+[programs.localnet]
+im_cloud = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = ""

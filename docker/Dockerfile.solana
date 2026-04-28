@@ -1,0 +1,69 @@
+# ---- Builder Stage: Compile the Solana program ----
+FROM rust:1.85-bookworm AS builder
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    curl \
+    build-essential \
+    pkg-config \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Solana CLI for building.
+# We use the latest stable which includes cargo-build-sbf with Cargo 1.85+
+# (needed to compile against latest crate versions using Rust edition 2024).
+RUN curl -sSfL https://release.anza.xyz/stable/install | sh
+ENV PATH="/root/.local/share/solana/install/active_release/bin:${PATH}"
+RUN solana --version && cargo-build-sbf --version
+
+WORKDIR /app
+
+# Copy workspace root config (no Cargo.lock - let cargo-build-sbf resolve deps)
+COPY Cargo.toml ./
+
+# Copy program source
+COPY programs/im_cloud/Cargo.toml ./programs/im_cloud/Cargo.toml
+COPY programs/im_cloud/src/ ./programs/im_cloud/src/
+
+# Copy client (needed for Cargo workspace resolution)
+COPY client/Cargo.toml ./client/Cargo.toml
+COPY client/src/ ./client/src/
+
+# --- Pass 1: Build to generate the program keypair ---
+RUN cargo build-sbf --manifest-path programs/im_cloud/Cargo.toml
+
+# --- Update declare_id! with the real program ID ---
+RUN PROGRAM_ID=$(solana-keygen pubkey target/deploy/im_cloud-keypair.json) && \
+    echo "=== Program ID: ${PROGRAM_ID} ===" && \
+    sed -i "s/1111111111111111111111111111111111/${PROGRAM_ID}/" programs/im_cloud/src/lib.rs
+
+# --- Pass 2: Rebuild with correct program ID baked in ---
+RUN cargo build-sbf --manifest-path programs/im_cloud/Cargo.toml
+
+# Print final program ID for reference
+RUN PROGRAM_ID=$(solana-keygen pubkey target/deploy/im_cloud-keypair.json) && \
+    echo "=== Final Program ID: ${PROGRAM_ID} ==="
+
+# ---- Runtime Stage: Solana test validator ----
+# Use Solana 1.18.26 for the runtime which is known to work reliably
+# in Docker on Windows/WSL2. The compiled .so is forward-compatible.
+FROM rust:1.85-bookworm AS runtime
+
+# Install Solana CLI v1.18.26 for the test validator
+ENV SOLANA_VERSION=1.18.26
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/* && \
+    curl -sSfL https://release.anza.xyz/v${SOLANA_VERSION}/install | sh
+ENV PATH="/root/.local/share/solana/install/active_release/bin:${PATH}"
+RUN solana --version
+
+# Copy the compiled program and its keypair from builder
+COPY --from=builder /app/target/deploy/im_cloud.so /programs/im_cloud.so
+COPY --from=builder /app/target/deploy/im_cloud-keypair.json /programs/im_cloud-keypair.json
+
+# Copy startup script
+COPY docker/start-validator.sh /start-validator.sh
+RUN chmod +x /start-validator.sh
+
+EXPOSE 8899 8900
+
+CMD ["/start-validator.sh"]

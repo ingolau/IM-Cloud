@@ -21,5 +21,5 @@ RUN pnpm run build
 
 EXPOSE 3001
 
-# Start the relay
-CMD ["npm", "run", "start"]
+# Start the relay (tsc outputs to dist/src/ since rootDir is ./)
+CMD ["node", "dist/src/index.js"]
