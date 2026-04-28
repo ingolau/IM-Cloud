@@ -9,3 +9,37 @@ target/
 *.log
 .autocode/
 .env
+
+# Binaries & executables
+*.exe
+*.pdb
+*.dll
+
+# Archives
+*.zip
+
+# Keypairs & sensitive files
+provider_keypair.json
+*_keypair.json
+demo_consumer_key.json
+
+# Client bundled binaries (ollama runtime)
+client/ollama_bin/
+
+# Generated JS from TS scripts
+scripts/*.js
+
+# Temp/test files
+client/test.txt
+client/test.zip
+client/test_bat.bat
+client/mock_ollama.rs
+client/test_bat.rs
+client/run.ps1
+
+# Lock files
+pnpm-lock.yaml
+
+# OS files
+Thumbs.db
+.DS_Store
