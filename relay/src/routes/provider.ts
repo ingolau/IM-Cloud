@@ -133,6 +133,7 @@ router.post("/tasks/:task_id/result", async (req: Request, res: Response): Promi
     db.updateTask(taskId, {
       status: "Completed",
       resultUri,
+      resultData: result_data,
       proof,
     });
 

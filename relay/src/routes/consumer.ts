@@ -61,6 +61,7 @@ router.get("/tasks/:task_id", (req: Request, res: Response): any => {
     id: task.id,
     status: task.status,
     result_uri: task.resultUri,
+    result_data: task.resultData,
     proof: task.proof,
     provider: task.providerPubkey,
     bounty: task.bounty

@@ -10,6 +10,7 @@ export interface Task {
   status: "Pending" | "Assigned" | "Completed" | "Failed";
   providerPubkey?: string;
   resultUri?: string;
+  resultData?: string; // The actual inference output text
   proof?: string;
   createdAt: number;
 }
