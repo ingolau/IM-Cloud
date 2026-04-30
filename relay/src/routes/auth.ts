@@ -1,10 +1,11 @@
 import { Router, Request, Response } from "express";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
+import { config } from "../config";
 
 const router = Router();
 
-const JWT_SECRET = process.env.JWT_SECRET || "im-cloud-dev-secret-change-in-prod";
+const JWT_SECRET = config.jwtSecret;
 
 // In-memory user store (replace with DB in production)
 interface UserRecord {

@@ -1,4 +1,4 @@
-FROM node:18-alpine
+FROM node:18-alpine AS builder
 
 WORKDIR /app
 
@@ -8,18 +8,48 @@ RUN npm install -g pnpm
 # Copy workspace configuration and package files
 COPY pnpm-workspace.yaml package.json ./
 COPY relay/package.json ./relay/
+COPY dashboard/package.json ./dashboard/
 
-# Install dependencies (ignoring scripts to speed up build)
-RUN pnpm install --filter @im-cloud/relay...
+# Install dependencies
+RUN pnpm install --filter @im-cloud/relay... --filter @im-cloud/dashboard...
 
-# Copy source code
+# Copy relay source and build
 COPY relay/ ./relay/
-
-# Build relay
 WORKDIR /app/relay
 RUN pnpm run build
 
+# Copy dashboard source and build
+WORKDIR /app
+COPY dashboard/ ./dashboard/
+WORKDIR /app/dashboard
+RUN pnpm run build
+
+# ---- Production stage ----
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Install pnpm
+RUN npm install -g pnpm
+
+# Copy workspace configuration and package files for production install
+COPY pnpm-workspace.yaml package.json ./
+COPY relay/package.json ./relay/
+
+# Install production dependencies only
+RUN pnpm install --filter @im-cloud/relay... --prod
+
+# Copy built relay
+COPY --from=builder /app/relay/dist/ ./relay/dist/
+
+# Copy built dashboard static files
+COPY --from=builder /app/dashboard/dist/ ./relay/public/
+
+WORKDIR /app/relay
+
 EXPOSE 3001
 
-# Start the relay (tsc outputs to dist/src/ since rootDir is ./)
+ENV PORT=3001
+ENV NODE_ENV=production
+
 CMD ["node", "dist/src/index.js"]

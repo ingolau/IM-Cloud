@@ -4,7 +4,8 @@ version: '3.8'
 # IM-Cloud Local Deployment (Docker Compose) — Windows
 #
 # Starts a local Solana test validator with the IM-Cloud
-# program pre-deployed, plus the off-chain Relay server.
+# program pre-deployed, plus the off-chain Relay server
+# with the unified Web Dashboard.
 #
 # Usage (PowerShell):
 #   docker compose up --build          # build & start
@@ -13,8 +14,9 @@ version: '3.8'
 #   docker compose logs -f             # follow logs
 #
 # Services:
-#   solana  - local test validator on :8899 with the program loaded
-#   relay   - off-chain API + WebSocket server on :3001
+#   solana    - local test validator on :8899 with the program loaded
+#   relay     - off-chain API + WebSocket server on :3001
+#   dashboard - web UI (served by relay at :3001)
 # ──────────────────────────────────────────────────────────
 
 services:
@@ -27,9 +29,6 @@ services:
     ports:
       - "8899:8899"   # JSON-RPC
       - "8900:8900"   # WebSocket (for subscription listeners)
-    # Solana test validator needs significant memory.
-    # If it crashes with exit code 101, increase Docker Desktop's
-    # memory limit (Settings > Resources > Memory) to at least 8GB.
     deploy:
       resources:
         limits:
@@ -43,18 +42,19 @@ services:
     networks:
       - im-cloud-network
 
-  # -- Off-Chain Relay --------------------------------------
+  # -- Off-Chain Relay + Dashboard --------------------------
   relay:
     build:
       context: .
       dockerfile: docker/Dockerfile.relay
     container_name: im-cloud-relay
     ports:
-      - "3001:3001"   # REST API + WebSocket
+      - "3001:3001"   # REST API + WebSocket + Dashboard
     environment:
       - PORT=3001
       - NODE_ENV=production
       - SOLANA_RPC_URL=http://solana:8899
+      - JWT_SECRET=${JWT_SECRET:-im-cloud-prod-secret-change-me}
       - PINATA_API_KEY=${PINATA_API_KEY:-}
       - PINATA_SECRET_API_KEY=${PINATA_SECRET_API_KEY:-}
       - RELAY_KEYPAIR_PATH=

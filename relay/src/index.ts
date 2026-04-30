@@ -1,4 +1,4 @@
-import express from "express";
+import express, { Request, Response } from "express";
 import cors from "cors";
 import http from "http";
 import { config } from "./config";
@@ -26,6 +26,20 @@ app.use("/api/v1/dashboard", dashboardRoutes);
 
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });
+});
+
+// SPA fallback: serve index.html for any non-API route (dashboard client-side routing)
+app.get("/{*splat}", (req: Request, res: Response) => {
+  const splat = req.params.splat;
+  const pathStr = Array.isArray(splat) ? splat.join("/") : (splat || "");
+  if (pathStr.startsWith("api/")) {
+    return res.status(404).json({ error: "Not found" });
+  }
+  res.sendFile("index.html", { root: "public" }, (err) => {
+    if (err) {
+      res.status(404).json({ error: "Not found" });
+    }
+  });
 });
 
 export { app, server };

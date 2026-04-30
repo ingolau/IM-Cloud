@@ -2,7 +2,7 @@
 
 This guide will walk you through deploying the IM-Cloud network components for production or testing environments:
 1. Solana Smart Contracts (Anchor)
-2. Off-Chain Relay (Node.js)
+2. Off-Chain Relay + Web Dashboard (Node.js)
 3. Provider Client (Rust)
 4. Consumer SDK (TypeScript)
 
@@ -15,6 +15,47 @@ Before you begin, ensure you have the following installed and configured on your
 - Anchor CLI (`anchor-cli`)
 - A Pinata (IPFS) API Key and Secret (for the Relay)
 - A dedicated server or cloud instance (e.g., AWS, GCP, DigitalOcean) for hosting the Relay
+- Docker and Docker Compose (for one-command deployment)
+
+---
+
+## 2. One-Command Deployment (Docker Compose)
+
+The fastest way to get the entire IM-Cloud stack running locally:
+
+```bash
+docker compose up --build
+```
+
+This starts:
+- **Solana** test validator on `:8899` (JSON-RPC) and `:8900` (WebSocket)
+- **Relay + Dashboard** on `:3001` (REST API, WebSocket, and Web UI)
+
+Once running:
+- 🖥️ **Dashboard**: http://localhost:3001
+- 📡 **API**: http://localhost:3001/api/v1/
+- ⛓️ **Solana RPC**: http://localhost:8899
+
+### Environment Variables
+
+Create a `.env` file in the project root:
+
+```env
+# JWT secret for dashboard authentication (CHANGE IN PRODUCTION!)
+JWT_SECRET=your-secure-random-secret
+
+# Pinata IPFS Credentials (optional, uses mock storage if not set)
+PINATA_API_KEY=your_pinata_api_key
+PINATA_SECRET_API_KEY=your_pinata_secret_key
+```
+
+### Detached Mode
+
+```bash
+docker compose up --build -d    # run in background
+docker compose logs -f          # follow logs
+docker compose down             # stop
+```
 
 ---
 
