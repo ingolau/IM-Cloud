@@ -4,6 +4,8 @@ import http from "http";
 import { config } from "./config";
 import consumerRoutes from "./routes/consumer";
 import providerRoutes from "./routes/provider";
+import authRoutes from "./routes/auth";
+import dashboardRoutes from "./routes/dashboard";
 import { initWebSocketServer } from "./events";
 import { indexer } from "./services/indexer";
 
@@ -19,6 +21,8 @@ app.use(express.static('public'));
 
 app.use("/api/v1/consumer", consumerRoutes);
 app.use("/api/v1/provider", providerRoutes);
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/dashboard", dashboardRoutes);
 
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });
