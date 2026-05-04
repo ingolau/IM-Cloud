@@ -43,3 +43,6 @@ pnpm-lock.yaml
 # OS files
 Thumbs.db
 .DS_Store
+
+# SQLite database
+data/

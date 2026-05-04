@@ -58,6 +58,9 @@ services:
       - PINATA_API_KEY=${PINATA_API_KEY:-}
       - PINATA_SECRET_API_KEY=${PINATA_SECRET_API_KEY:-}
       - RELAY_KEYPAIR_PATH=
+      - DATABASE_PATH=/app/data/imcloud.db
+    volumes:
+      - imcloud-data:/app/data
     depends_on:
       solana:
         condition: service_healthy
@@ -68,3 +71,6 @@ services:
 networks:
   im-cloud-network:
     driver: bridge
+
+volumes:
+  imcloud-data:

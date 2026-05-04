@@ -2,43 +2,11 @@ import { Router, Request, Response } from "express";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { config } from "../config";
+import { db } from "../db";
 
 const router = Router();
 
 const JWT_SECRET = config.jwtSecret;
-
-// In-memory user store (replace with DB in production)
-interface UserRecord {
-  id: string;
-  email: string;
-  passwordHash: string;
-  role: "provider" | "consumer";
-  solanaPubkey?: string;
-  createdAt: string;
-}
-
-interface DashboardUserRecord extends UserRecord {
-  // Provider-specific
-  nodes: ProviderNodeRecord[];
-  totalEarnings: number;
-  // Consumer-specific
-  totalSpent: number;
-}
-
-interface ProviderNodeRecord {
-  id: string;
-  pubkey: string;
-  gpuModel: string;
-  vramGb: number;
-  performanceScore: number;
-  isActive: boolean;
-  reputation: number;
-  tasksCompleted: number;
-  totalEarnings: number;
-  lastSeen: string;
-}
-
-const users: Map<string, DashboardUserRecord> = new Map();
 
 function hashPassword(password: string): string {
   return crypto.createHash("sha256").update(password).digest("hex");
@@ -69,7 +37,7 @@ export function authMiddleware(req: Request, res: Response, next: Function) {
     return res.status(401).json({ error: "Invalid or expired token" });
   }
 
-  const user = users.get(payload.userId);
+  const user = db.getUserById(payload.userId);
   if (!user) {
     return res.status(401).json({ error: "User not found" });
   }
@@ -96,25 +64,21 @@ router.post("/register", (req: Request, res: Response): any => {
   }
 
   // Check if email already exists
-  for (const u of users.values()) {
-    if (u.email === email) {
-      return res.status(409).json({ error: "Email already registered" });
-    }
+  const existing = db.getUserByEmail(email);
+  if (existing) {
+    return res.status(409).json({ error: "Email already registered" });
   }
 
   const id = crypto.randomUUID();
-  const user: DashboardUserRecord = {
+  const user = db.createUser({
     id,
     email,
     passwordHash: hashPassword(password),
     role,
-    createdAt: new Date().toISOString(),
-    nodes: [],
     totalEarnings: 0,
     totalSpent: 0,
-  };
-
-  users.set(id, user);
+    createdAt: new Date().toISOString(),
+  });
 
   const token = generateToken(id);
   return res.json({
@@ -136,14 +100,7 @@ router.post("/login", (req: Request, res: Response): any => {
     return res.status(400).json({ error: "Missing email or password" });
   }
 
-  let foundUser: DashboardUserRecord | null = null;
-  for (const u of users.values()) {
-    if (u.email === email) {
-      foundUser = u;
-      break;
-    }
-  }
-
+  const foundUser = db.getUserByEmail(email);
   if (!foundUser || foundUser.passwordHash !== hashPassword(password)) {
     return res.status(401).json({ error: "Invalid email or password" });
   }
@@ -162,7 +119,7 @@ router.post("/login", (req: Request, res: Response): any => {
 
 // Get current user
 router.get("/me", authMiddleware, (req: Request, res: Response): any => {
-  const user = users.get((req as any).userId);
+  const user = db.getUserById((req as any).userId);
   if (!user) return res.status(404).json({ error: "User not found" });
 
   return res.json({
@@ -175,4 +132,3 @@ router.get("/me", authMiddleware, (req: Request, res: Response): any => {
 });
 
 export default router;
-export { users, DashboardUserRecord, ProviderNodeRecord };
