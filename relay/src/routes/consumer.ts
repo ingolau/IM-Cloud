@@ -4,26 +4,33 @@ import { Connection, PublicKey } from "@solana/web3.js";
 import { config } from "../config";
 import crypto from "crypto";
 import { broadcastEvent } from "../events";
+import { authMiddleware, optionalAuthMiddleware } from "./auth";
 
 const router = Router();
 const connection = new Connection(config.solanaRpcUrl, "confirmed");
 
 // Mocking creating a task payload.
 // Real app would build a transaction instruction for `SubmitTask`
-router.post("/tasks", async (req: Request, res: Response): Promise<any> => {
+router.post("/tasks", optionalAuthMiddleware, async (req: Request, res: Response): Promise<any> => {
   try {
     const { consumer_pubkey, model_id, prompt, parameters, bounty } = req.body;
 
-    if (!consumer_pubkey || !model_id || !bounty) {
+    if (!model_id || !bounty) {
       return res.status(400).json({ error: "Missing required fields" });
     }
+
+    // Use userId from JWT if available (dashboard), otherwise use the provided pubkey
+    const userId = (req as any).userId;
+    const resolvedPubkey = userId
+      ? userId
+      : (consumer_pubkey || "anonymous");
 
     // Using random UUID for demonstration before the tx is on-chain
     const taskId = crypto.randomUUID();
 
     const task = {
       id: taskId,
-      consumerPubkey: consumer_pubkey,
+      consumerPubkey: resolvedPubkey,
       modelId: model_id,
       prompt,
       parameters,

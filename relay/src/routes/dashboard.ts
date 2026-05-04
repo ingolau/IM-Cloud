@@ -23,7 +23,16 @@ router.get("/stats", (req: Request, res: Response): any => {
 
 // GET /api/v1/dashboard/tasks/recent
 router.get("/tasks/recent", (req: Request, res: Response): any => {
+  const userId = (req as any).userId;
+  const user = db.getUserById(userId);
   const limit = parseInt(req.query.limit as string) || 10;
+
+  // For consumers, show their own tasks; for providers, show all recent
+  if (user && user.role === "consumer") {
+    const consumerKey = user.solanaPubkey || userId;
+    const tasks = db.getTasksByConsumer(consumerKey).slice(0, limit);
+    return res.json(tasks);
+  }
   return res.json(db.getRecentTasks(limit));
 });
 
@@ -135,10 +144,13 @@ router.get("/consumer/tasks", (req: Request, res: Response): any => {
     return res.status(403).json({ error: "Consumer access required" });
   }
 
-  // Get tasks for this consumer — match by solana_pubkey if set
-  const allTasks = user.solanaPubkey
-    ? db.getTasksByConsumer(user.solanaPubkey)
-    : db.getAllTasks();
+  // Get tasks for this consumer — match by solana_pubkey, or by userId (dashboard chat tasks)
+  let allTasks;
+  if (user.solanaPubkey) {
+    allTasks = db.getTasksByConsumer(user.solanaPubkey);
+  } else {
+    allTasks = db.getTasksByConsumer(userId);
+  }
 
   return res.json(
     allTasks.map((t) => ({
@@ -146,6 +158,7 @@ router.get("/consumer/tasks", (req: Request, res: Response): any => {
       modelId: t.modelId,
       status: t.status,
       bounty: t.bounty,
+      prompt: t.prompt,
       createdAt: t.createdAt,
       completedAt: t.completedAt,
     }))

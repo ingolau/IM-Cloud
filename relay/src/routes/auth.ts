@@ -47,6 +47,23 @@ export function authMiddleware(req: Request, res: Response, next: Function) {
   next();
 }
 
+// Optional auth — sets userId if token present, but doesn't reject if missing
+export function optionalAuthMiddleware(req: Request, _res: Response, next: Function) {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7);
+    const payload = verifyToken(token);
+    if (payload) {
+      const user = db.getUserById(payload.userId);
+      if (user) {
+        (req as any).userId = payload.userId;
+        (req as any).userRole = user.role;
+      }
+    }
+  }
+  next();
+}
+
 // Register
 router.post("/register", (req: Request, res: Response): any => {
   const { email, password, role } = req.body;

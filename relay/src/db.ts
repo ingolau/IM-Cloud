@@ -394,14 +394,14 @@ class AppDatabase {
 
   getConsumerStats(userId: string) {
     const user = this.getUserById(userId);
-    // Consumer tasks are identified by the user's solana_pubkey or email
-    // For now, we use all tasks (in a real system, consumer_pubkey would map to user)
-    const allTasks = this.getAllTasks();
-    const totalTasks = allTasks.length;
-    const completedTasks = allTasks.filter((t) => t.status === "Completed").length;
-    const pendingTasks = allTasks.filter((t) => t.status === "Pending").length;
-    const failedTasks = allTasks.filter((t) => t.status === "Failed").length;
-    const totalBounty = allTasks.reduce((s, t) => s + t.bounty, 0);
+    // Consumer tasks submitted from the dashboard use userId as consumer_pubkey
+    const consumerKey = user?.solanaPubkey || userId;
+    const myTasks = this.getTasksByConsumer(consumerKey);
+    const totalTasks = myTasks.length;
+    const completedTasks = myTasks.filter((t) => t.status === "Completed").length;
+    const pendingTasks = myTasks.filter((t) => t.status === "Pending").length;
+    const failedTasks = myTasks.filter((t) => t.status === "Failed").length;
+    const totalBounty = myTasks.reduce((s, t) => s + t.bounty, 0);
 
     return {
       totalTasks,

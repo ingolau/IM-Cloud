@@ -1,11 +1,221 @@
-import { useEffect, useState } from 'react';
-import { ListTodo, DollarSign, CheckCircle, Clock, Zap } from 'lucide-react';
+import { useEffect, useState, useRef } from 'react';
+import { ListTodo, DollarSign, CheckCircle, Clock, Zap, Send, Bot, User, Loader2 } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
 import StatCard from '../../components/ui/StatCard';
+import Button from '../../components/ui/Button';
 import { api } from '../../api';
 import { DashboardStats, Task } from '../../types';
 import StatusBadge from '../../components/ui/StatusBadge';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  status?: 'sending' | 'pending' | 'assigned' | 'completed' | 'failed';
+  taskId?: string;
+}
+
+const MODEL_OPTIONS = [
+  { id: 'llama3.2:1b', label: 'Llama 3.2 1B', desc: 'Fast & tiny' },
+  { id: 'llama3.2:3b', label: 'Llama 3.2 3B', desc: 'Balanced' },
+  { id: 'gemma2:2b', label: 'Gemma 2 2B', desc: 'Google small' },
+  { id: 'phi3:mini', label: 'Phi-3 Mini', desc: 'Microsoft' },
+];
+
+function InferenceChat() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [modelId, setModelId] = useState('llama3.2:1b');
+  const [sending, setSending] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = () => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  };
+
+  useEffect(scrollToBottom, [messages]);
+
+  const pollForResult = async (taskId: string, msgId: string) => {
+    const maxAttempts = 60; // 60 * 2s = 2min max wait
+    for (let i = 0; i < maxAttempts; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      try {
+        const res = await api.getTaskResult(taskId);
+        if (res.status === 'Completed') {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === msgId
+                ? { ...m, content: res.result_data || 'No result data', status: 'completed', taskId }
+                : m
+            )
+          );
+          return;
+        }
+        if (res.status === 'Failed' || res.status === 'TimedOut') {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === msgId
+                ? { ...m, content: 'Task failed or timed out.', status: 'failed', taskId }
+                : m
+            )
+          );
+          return;
+        }
+        // Update status for intermediate states
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msgId && m.status !== res.status
+              ? { ...m, status: res.status as ChatMessage['status'] }
+              : m
+          )
+        );
+      } catch {
+        // ignore poll errors
+      }
+    }
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId ? { ...m, content: 'Timed out waiting for result.', status: 'failed' } : m
+      )
+    );
+  };
+
+  const handleSend = async () => {
+    const prompt = input.trim();
+    if (!prompt || sending) return;
+
+    const userMsgId = crypto.randomUUID();
+    const botMsgId = crypto.randomUUID();
+
+    setMessages((prev) => [
+      ...prev,
+      { id: userMsgId, role: 'user', content: prompt },
+      { id: botMsgId, role: 'assistant', content: '', status: 'sending' },
+    ]);
+    setInput('');
+    setSending(true);
+
+    try {
+      const res = await api.submitInference(modelId, prompt, 1000);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === botMsgId ? { ...m, status: 'pending', taskId: res.task_id } : m
+        )
+      );
+      pollForResult(res.task_id, botMsgId);
+    } catch (err: any) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === botMsgId ? { ...m, content: `Error: ${err.message}`, status: 'failed' } : m
+        )
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const statusLabel: Record<string, string> = {
+    sending: 'Submitting...',
+    pending: 'Waiting for provider...',
+    assigned: 'Provider is generating...',
+    completed: '',
+    failed: '',
+  };
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 flex flex-col h-[520px]">
+      {/* Header */}
+      <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2">
+          <Bot className="h-4 w-4 text-brand-600" />
+          <h2 className="text-sm font-semibold text-gray-900">Inference Chat</h2>
+        </div>
+        <select
+          value={modelId}
+          onChange={(e) => setModelId(e.target.value)}
+          className="text-xs border border-gray-300 rounded-lg px-2 py-1.5 bg-white text-gray-700 focus:outline-none focus:ring-1 focus:ring-brand-500"
+        >
+          {MODEL_OPTIONS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label} — {m.desc}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Messages */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+        {messages.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-full text-gray-400">
+            <Bot className="h-10 w-10 mb-2" />
+            <p className="text-sm">Send a prompt to run inference on a provider node</p>
+          </div>
+        )}
+        {messages.map((msg) => (
+          <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            {msg.role === 'assistant' && (
+              <div className="shrink-0 w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center mt-0.5">
+                <Bot className="h-4 w-4 text-brand-600" />
+              </div>
+            )}
+            <div
+              className={`max-w-[75%] rounded-xl px-4 py-2.5 text-sm leading-relaxed ${
+                msg.role === 'user'
+                  ? 'bg-brand-600 text-white'
+                  : 'bg-gray-100 text-gray-900'
+              }`}
+            >
+              {msg.role === 'user' ? (
+                <p>{msg.content}</p>
+              ) : msg.status === 'completed' ? (
+                <p className="whitespace-pre-wrap">{msg.content}</p>
+              ) : msg.status === 'failed' ? (
+                <p className="text-red-600">{msg.content}</p>
+              ) : (
+                <div className="flex items-center gap-2 text-gray-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>{statusLabel[msg.status || 'sending'] || 'Processing...'}</span>
+                </div>
+              )}
+            </div>
+            {msg.role === 'user' && (
+              <div className="shrink-0 w-7 h-7 rounded-full bg-brand-600 flex items-center justify-center mt-0.5">
+                <User className="h-4 w-4 text-white" />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Input */}
+      <div className="px-4 py-3 border-t border-gray-200 shrink-0">
+        <div className="flex items-end gap-2">
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a prompt... (Enter to send)"
+            rows={1}
+            className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500"
+          />
+          <Button onClick={handleSend} disabled={!input.trim() || sending} size="md">
+            <Send className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function ConsumerDashboard() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -28,17 +238,16 @@ export default function ConsumerDashboard() {
     <>
       <PageHeader
         title="Consumer Dashboard"
-        description="Monitor your AI inference tasks and spending"
+        description="Run AI inference tasks and monitor spending"
       />
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           title="Total Spent"
           value={`${((stats?.totalSpent || 0) / 1e9).toFixed(2)} IMC`}
           icon={<DollarSign className="h-5 w-5" />}
           color="brand"
-          trend={{ value: -5, label: 'vs last week' }}
         />
         <StatCard
           title="Tasks Submitted"
@@ -60,51 +269,40 @@ export default function ConsumerDashboard() {
         />
       </div>
 
-      {/* Quick Start */}
-      <div className="bg-gradient-to-r from-brand-600 to-brand-700 rounded-xl p-6 mb-8 text-white">
-        <div className="flex items-start gap-4">
-          <div className="p-3 bg-white/20 rounded-lg">
-            <Zap className="h-6 w-6" />
-          </div>
-          <div className="flex-1">
-            <h3 className="text-lg font-semibold">Quick Start</h3>
-            <p className="mt-1 text-brand-100 text-sm">
-              Use the IM-Cloud SDK to submit your first AI inference task. Check the Usage Guide for step-by-step instructions.
-            </p>
-            <div className="mt-4 bg-black/20 rounded-lg p-3 font-mono text-sm">
-              npm install @im-cloud/sdk
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* Main content: Chat + Recent Tasks */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <InferenceChat />
 
-      {/* Recent Tasks */}
-      <div className="bg-white rounded-xl border border-gray-200">
-        <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-gray-900">Recent Tasks</h2>
-          <ListTodo className="h-4 w-4 text-gray-400" />
-        </div>
-        {recentTasks.length === 0 ? (
-          <div className="px-6 py-12 text-center text-gray-500">
-            <ListTodo className="h-10 w-10 mx-auto mb-3 text-gray-300" />
-            <p className="text-sm">No tasks yet. Submit your first inference task via the SDK.</p>
+        {/* Recent Tasks */}
+        <div className="bg-white rounded-xl border border-gray-200 flex flex-col">
+          <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between shrink-0">
+            <h2 className="text-base font-semibold text-gray-900">Recent Tasks</h2>
+            <ListTodo className="h-4 w-4 text-gray-400" />
           </div>
-        ) : (
-          <div className="divide-y divide-gray-100">
-            {recentTasks.map((task) => (
-              <div key={task.id} className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 transition-colors">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 truncate">{task.modelId}</p>
-                  <p className="text-xs text-gray-500 mt-0.5 truncate">{task.prompt || 'No prompt'}</p>
-                </div>
-                <div className="flex items-center gap-4 ml-4">
-                  <span className="text-sm font-medium text-gray-700">{(task.bounty / 1e6).toFixed(1)} IMC</span>
-                  <StatusBadge status={task.status} />
-                </div>
+          <div className="flex-1 overflow-y-auto">
+            {recentTasks.length === 0 ? (
+              <div className="px-6 py-12 text-center text-gray-500">
+                <ListTodo className="h-10 w-10 mx-auto mb-3 text-gray-300" />
+                <p className="text-sm">No tasks yet. Use the chat to submit inference.</p>
               </div>
-            ))}
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {recentTasks.map((task) => (
+                  <div key={task.id} className="px-6 py-4 flex items-center justify-between hover:bg-gray-50 transition-colors">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-900 truncate">{task.modelId}</p>
+                      <p className="text-xs text-gray-500 mt-0.5 truncate">{task.prompt || 'No prompt'}</p>
+                    </div>
+                    <div className="flex items-center gap-4 ml-4">
+                      <span className="text-sm font-medium text-gray-700">{(task.bounty / 1e6).toFixed(1)} IMC</span>
+                      <StatusBadge status={task.status} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </>
   );

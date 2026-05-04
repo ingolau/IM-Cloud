@@ -109,7 +109,31 @@ class ApiClient {
     return this.request<{ daily: { date: string; earnings: number }[] }>('/dashboard/provider/earnings');
   }
 
-  // Consumer
+  // Consumer — Inference Chat
+  async submitInference(modelId: string, prompt: string, bounty: number) {
+    return this.request<{ task_id: string; tx_payload: string }>('/consumer/tasks', {
+      method: 'POST',
+      body: JSON.stringify({
+        consumer_pubkey: 'dashboard',
+        model_id: modelId,
+        prompt,
+        bounty,
+      }),
+    });
+  }
+
+  async getTaskResult(taskId: string) {
+    return this.request<{
+      id: string;
+      status: string;
+      result_uri: string | null;
+      result_data: string | null;
+      proof: string | null;
+      provider: string | null;
+      bounty: number;
+    }>(`/consumer/tasks/${taskId}`);
+  }
+
   async getConsumerTasks() {
     return this.request<import('./types').TaskHistoryItem[]>('/dashboard/consumer/tasks');
   }
