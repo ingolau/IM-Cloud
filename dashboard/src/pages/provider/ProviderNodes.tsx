@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Power, PowerOff } from 'lucide-react';
+import { Plus, Wifi, WifiOff } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/ui/Button';
 import StatusBadge from '../../components/ui/StatusBadge';
@@ -8,6 +8,14 @@ import Input from '../../components/ui/Input';
 import { api } from '../../api';
 import { ProviderNode } from '../../types';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
+
+/** Node is considered online if heartbeat arrived within the last 30s */
+const HEARTBEAT_TIMEOUT = 30_000;
+
+function isNodeOnline(node: ProviderNode): boolean {
+  if (!node.lastHeartbeat) return false;
+  return Date.now() - node.lastHeartbeat < HEARTBEAT_TIMEOUT;
+}
 
 export default function ProviderNodes() {
   const [nodes, setNodes] = useState<ProviderNode[]>([]);
@@ -26,6 +34,12 @@ export default function ProviderNodes() {
 
   useEffect(() => { fetchNodes(); }, []);
 
+  // Refresh every 10s to pick up heartbeat changes
+  useEffect(() => {
+    const interval = setInterval(fetchNodes, 10_000);
+    return () => clearInterval(interval);
+  }, []);
+
   const handleAddNode = async () => {
     setError('');
     setSubmitting(true);
@@ -41,22 +55,13 @@ export default function ProviderNodes() {
     }
   };
 
-  const handleToggle = async (nodeId: string, active: boolean) => {
-    try {
-      await api.toggleNode(nodeId, !active);
-      fetchNodes();
-    } catch (err: any) {
-      console.error(err);
-    }
-  };
-
   if (loading) return <LoadingSpinner />;
 
   return (
     <>
       <PageHeader
         title="My Nodes"
-        description="Manage your GPU provider nodes"
+        description="Monitor your GPU provider nodes"
         actions={
           <Button onClick={() => setShowAdd(true)}>
             <Plus className="h-4 w-4" /> Add Node
@@ -75,48 +80,56 @@ export default function ProviderNodes() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {nodes.map((node) => (
-            <div key={node.id} className="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-md transition-shadow">
-              <div className="flex items-start justify-between mb-4">
-                <div>
-                  <h3 className="text-base font-semibold text-gray-900">{node.gpuModel}</h3>
-                  <p className="text-xs text-gray-500 mt-0.5 font-mono">{node.pubkey.slice(0, 8)}...{node.pubkey.slice(-4)}</p>
+          {nodes.map((node) => {
+            const online = isNodeOnline(node);
+            return (
+              <div key={node.id} className="bg-white rounded-xl border border-gray-200 p-6 hover:shadow-md transition-shadow">
+                <div className="flex items-start justify-between mb-4">
+                  <div>
+                    <h3 className="text-base font-semibold text-gray-900">{node.gpuModel}</h3>
+                    <p className="text-xs text-gray-500 mt-0.5 font-mono">{node.pubkey.slice(0, 8)}...{node.pubkey.slice(-4)}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {online ? (
+                      <Wifi className="h-4 w-4 text-emerald-500" />
+                    ) : (
+                      <WifiOff className="h-4 w-4 text-gray-400" />
+                    )}
+                    <StatusBadge status={online ? 'Online' : 'Offline'} />
+                  </div>
                 </div>
-                <StatusBadge status={node.isActive ? 'Active' : 'Inactive'} />
-              </div>
 
-              <div className="grid grid-cols-2 gap-3 mb-4">
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <p className="text-xs text-gray-500">VRAM</p>
-                  <p className="text-sm font-semibold text-gray-900">{node.vramGb} GB</p>
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-xs text-gray-500">VRAM</p>
+                    <p className="text-sm font-semibold text-gray-900">{node.vramGb} GB</p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-xs text-gray-500">Perf Score</p>
+                    <p className="text-sm font-semibold text-gray-900">{node.performanceScore.toLocaleString()}</p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-xs text-gray-500">Reputation</p>
+                    <p className="text-sm font-semibold text-gray-900">{node.reputation}</p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-xs text-gray-500">Tasks Done</p>
+                    <p className="text-sm font-semibold text-gray-900">{node.tasksCompleted}</p>
+                  </div>
                 </div>
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <p className="text-xs text-gray-500">Perf Score</p>
-                  <p className="text-sm font-semibold text-gray-900">{node.performanceScore.toLocaleString()}</p>
-                </div>
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <p className="text-xs text-gray-500">Reputation</p>
-                  <p className="text-sm font-semibold text-gray-900">{node.reputation}</p>
-                </div>
-                <div className="bg-gray-50 rounded-lg p-3">
-                  <p className="text-xs text-gray-500">Tasks Done</p>
-                  <p className="text-sm font-semibold text-gray-900">{node.tasksCompleted}</p>
-                </div>
-              </div>
 
-              <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-                <p className="text-xs text-gray-500">Last seen: {new Date(node.lastSeen).toLocaleString()}</p>
-                <Button
-                  variant={node.isActive ? 'danger' : 'primary'}
-                  size="sm"
-                  onClick={() => handleToggle(node.id, node.isActive)}
-                >
-                  {node.isActive ? <PowerOff className="h-3.5 w-3.5" /> : <Power className="h-3.5 w-3.5" />}
-                  {node.isActive ? 'Stop' : 'Start'}
-                </Button>
+                <div className="flex items-center justify-between pt-4 border-t border-gray-100">
+                  <p className="text-xs text-gray-500">
+                    {online
+                      ? 'Provider client running'
+                      : node.lastHeartbeat
+                        ? `Last seen ${new Date(node.lastHeartbeat).toLocaleTimeString()}`
+                        : 'Never connected'}
+                  </p>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

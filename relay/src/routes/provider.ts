@@ -9,6 +9,22 @@ import { storageService } from "../services/storage";
 
 const router = Router();
 
+// POST /api/v1/provider/heartbeat — provider client reports it's alive
+router.post("/heartbeat", (req: Request, res: Response): any => {
+  const { provider_pubkey } = req.body;
+  if (!provider_pubkey) {
+    return res.status(400).json({ error: "Missing provider_pubkey" });
+  }
+
+  const node = db.getNodeByPubkey(provider_pubkey);
+  if (!node) {
+    return res.status(404).json({ error: "Node not found" });
+  }
+
+  db.recordHeartbeat(provider_pubkey);
+  return res.json({ ok: true, timestamp: Date.now() });
+});
+
 // Endpoint for Provider to fetch pending tasks
 router.get("/tasks/pending", (req: Request, res: Response): any => {
   const minBounty = parseInt(req.query.min_bounty as string) || 0;

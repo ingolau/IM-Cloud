@@ -64,6 +64,7 @@ router.post("/provider/nodes", (req: Request, res: Response): any => {
     tasksCompleted: 0,
     totalEarnings: 0,
     lastSeen: new Date().toISOString(),
+    lastHeartbeat: null,
   });
 
   return res.json(node);

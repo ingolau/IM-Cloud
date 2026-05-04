@@ -8,12 +8,19 @@ import authRoutes from "./routes/auth";
 import dashboardRoutes from "./routes/dashboard";
 import { initWebSocketServer } from "./events";
 import { indexer } from "./services/indexer";
+import { db } from "./db";
 
 const app = express();
 const server = http.createServer(app);
 
 initWebSocketServer(server);
 indexer.start();
+
+// Sweep stale provider nodes every 15 seconds
+setInterval(() => {
+  const swept = db.sweepStaleNodes();
+  if (swept > 0) console.log(`Swept ${swept} stale node(s) offline`);
+}, 15_000);
 
 app.use(cors());
 app.use(express.json());

@@ -112,7 +112,8 @@ pub async fn listen(
     }
 
     let keypair = load_or_create_keypair(keypair_path)?;
-    info!("Provider Pubkey: {}", keypair.pubkey());
+    let provider_pubkey = keypair.pubkey().to_string();
+    info!("Provider Pubkey: {}", provider_pubkey);
     info!("Starting provider client loop...");
     info!("Listening to relay at {} for tasks...", relay_url);
 
@@ -120,6 +121,11 @@ pub async fn listen(
     let engine = OllamaEngine::new("http://localhost:11434");
 
     loop {
+        // Send heartbeat to relay so it knows this node is alive
+        if let Err(e) = send_heartbeat(&client, relay_url, &provider_pubkey).await {
+            debug!("Heartbeat failed: {}", e);
+        }
+
         // Fetch pending tasks
         let url = format!(
             "{}/api/v1/provider/tasks/pending?min_bounty={}",
@@ -153,6 +159,21 @@ pub async fn listen(
 
         sleep(Duration::from_secs(5)).await;
     }
+}
+
+async fn send_heartbeat(client: &Client, relay_url: &str, provider_pubkey: &str) -> Result<()> {
+    let url = format!("{}/api/v1/provider/heartbeat", relay_url);
+    let resp = client.post(&url)
+        .json(&serde_json::json!({ "provider_pubkey": provider_pubkey }))
+        .send()
+        .await?;
+
+    if !resp.status().is_success() {
+        let err_text = resp.text().await?;
+        return Err(anyhow::anyhow!("Heartbeat rejected: {}", err_text));
+    }
+
+    Ok(())
 }
 
 async fn claim_and_execute_task<E: InferenceEngine>(

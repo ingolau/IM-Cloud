@@ -43,6 +43,7 @@ export interface ProviderNodeRecord {
   tasksCompleted: number;
   totalEarnings: number;
   lastSeen: string;
+  lastHeartbeat: number | null;
 }
 
 // ── Row mappers ────────────────────────────────────────────
@@ -65,7 +66,7 @@ function rowToNode(row: any): ProviderNodeRecord {
     vramGb: row.vram_gb, performanceScore: row.performance_score,
     isActive: !!row.is_active, reputation: row.reputation,
     tasksCompleted: row.tasks_completed, totalEarnings: row.total_earnings,
-    lastSeen: row.last_seen,
+    lastSeen: row.last_seen, lastHeartbeat: row.last_heartbeat ?? null,
   };
 }
 
@@ -117,7 +118,8 @@ class AppDatabase {
         reputation        INTEGER NOT NULL DEFAULT 0,
         tasks_completed   INTEGER NOT NULL DEFAULT 0,
         total_earnings    INTEGER NOT NULL DEFAULT 0,
-        last_seen         TEXT NOT NULL
+        last_seen         TEXT NOT NULL,
+        last_heartbeat    INTEGER
       );
       CREATE TABLE IF NOT EXISTS tasks (
         id               TEXT PRIMARY KEY,
@@ -140,6 +142,12 @@ class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_tasks_created_at    ON tasks(created_at);
       CREATE INDEX IF NOT EXISTS idx_provider_nodes_user ON provider_nodes(user_id);
     `);
+
+    // Migrate: add last_heartbeat column if missing (for existing DBs)
+    const cols = (this.db.prepare("PRAGMA table_info(provider_nodes)").all() as any[]);
+    if (!cols.find((c) => c.name === "last_heartbeat")) {
+      this.db.exec("ALTER TABLE provider_nodes ADD COLUMN last_heartbeat INTEGER");
+    }
   }
 
   private seedDemoData() {
@@ -155,12 +163,12 @@ class AppDatabase {
     this.createNode({
       id: crypto.randomUUID(), userId: providerId, pubkey: "DemoProv1RTX3060xxxxxxxxxxxxxxxxxxxxxxxxxxx",
       gpuModel: "RTX 3060", vramGb: 12, performanceScore: 10000, isActive: true,
-      reputation: 47, tasksCompleted: 128, totalEarnings: 2_560_000_000, lastSeen: now,
+      reputation: 47, tasksCompleted: 128, totalEarnings: 2_560_000_000, lastSeen: now, lastHeartbeat: null,
     });
     this.createNode({
       id: crypto.randomUUID(), userId: providerId, pubkey: "DemoProv1RTX4090xxxxxxxxxxxxxxxxxxxxxxxxxxx",
       gpuModel: "RTX 4090", vramGb: 24, performanceScore: 25000, isActive: true,
-      reputation: 92, tasksCompleted: 534, totalEarnings: 12_800_000_000, lastSeen: now,
+      reputation: 92, tasksCompleted: 534, totalEarnings: 12_800_000_000, lastSeen: now, lastHeartbeat: null,
     });
     const consumerId = crypto.randomUUID();
     this.createUser({
@@ -288,9 +296,9 @@ class AppDatabase {
 
   createNode(node: ProviderNodeRecord): ProviderNodeRecord {
     this.db.prepare(`
-      INSERT INTO provider_nodes (id, user_id, pubkey, gpu_model, vram_gb, performance_score, is_active, reputation, tasks_completed, total_earnings, last_seen)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(node.id, node.userId, node.pubkey, node.gpuModel, node.vramGb, node.performanceScore, node.isActive ? 1 : 0, node.reputation, node.tasksCompleted, node.totalEarnings, node.lastSeen);
+      INSERT INTO provider_nodes (id, user_id, pubkey, gpu_model, vram_gb, performance_score, is_active, reputation, tasks_completed, total_earnings, last_seen, last_heartbeat)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(node.id, node.userId, node.pubkey, node.gpuModel, node.vramGb, node.performanceScore, node.isActive ? 1 : 0, node.reputation, node.tasksCompleted, node.totalEarnings, node.lastSeen, node.lastHeartbeat ?? null);
     return node;
   }
 
@@ -316,6 +324,35 @@ class AppDatabase {
       "SELECT COUNT(*) as c FROM provider_nodes WHERE user_id = ? AND is_active = 1"
     ).get(userId) as any;
     return row.c;
+  }
+
+  // ── Heartbeat / liveness ───────────────────────────────
+
+  /** Node is considered online if it sent a heartbeat within this window */
+  static readonly HEARTBEAT_TIMEOUT_MS = 30_000; // 30 seconds
+
+  /** Record a heartbeat from a provider node (by pubkey) */
+  recordHeartbeat(pubkey: string) {
+    const now = Date.now();
+    this.db.prepare(
+      "UPDATE provider_nodes SET last_heartbeat = ?, is_active = 1 WHERE pubkey = ?"
+    ).run(now, pubkey);
+  }
+
+  /** Mark nodes offline if their last heartbeat is older than the timeout.
+   *  Returns the number of nodes that went offline. */
+  sweepStaleNodes(): number {
+    const cutoff = Date.now() - AppDatabase.HEARTBEAT_TIMEOUT_MS;
+    const result = this.db.prepare(
+      "UPDATE provider_nodes SET is_active = 0 WHERE last_heartbeat IS NOT NULL AND last_heartbeat < ? AND is_active = 1"
+    ).run(cutoff);
+    return result.changes;
+  }
+
+  /** Get a node by its provider pubkey */
+  getNodeByPubkey(pubkey: string): ProviderNodeRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM provider_nodes WHERE pubkey = ?").get(pubkey) as any;
+    return row ? rowToNode(row) : undefined;
   }
 
   // ── Dashboard stats ────────────────────────────────────

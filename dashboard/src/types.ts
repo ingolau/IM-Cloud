@@ -37,6 +37,7 @@ export interface ProviderNode {
   tasksCompleted: number;
   totalEarnings: number;
   lastSeen: string;
+  lastHeartbeat: number | null;
 }
 
 export interface DashboardStats {
