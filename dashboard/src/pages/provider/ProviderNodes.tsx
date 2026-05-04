@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Wifi, WifiOff } from 'lucide-react';
+import { Plus, Wifi, WifiOff, Terminal, Copy, Check } from 'lucide-react';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/ui/Button';
 import StatusBadge from '../../components/ui/StatusBadge';
@@ -15,6 +15,42 @@ const HEARTBEAT_TIMEOUT = 30_000;
 function isNodeOnline(node: ProviderNode): boolean {
   if (!node.lastHeartbeat) return false;
   return Date.now() - node.lastHeartbeat < HEARTBEAT_TIMEOUT;
+}
+
+function ConnectBanner() {
+  const [copied, setCopied] = useState(false);
+  const token = localStorage.getItem('imcloud_token') || '';
+
+  const command = `im-cloud-provider.exe listen --token ${token}`;
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(command);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="bg-gradient-to-r from-indigo-50 to-blue-50 border border-indigo-200 rounded-xl p-5 mb-6">
+      <div className="flex items-start gap-3">
+        <Terminal className="h-5 w-5 text-indigo-600 mt-0.5 shrink-0" />
+        <div className="flex-1 min-w-0">
+          <h3 className="text-sm font-semibold text-indigo-900">Connect Your Provider Client</h3>
+          <p className="text-xs text-indigo-700 mt-1 mb-3">
+            Run this command to link your local GPU node to this dashboard account. The node will appear Online once the client is running.
+          </p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 bg-white/80 rounded-lg px-3 py-2 text-xs font-mono text-gray-800 border border-indigo-100 break-all select-all">
+              {command}
+            </code>
+            <Button variant="secondary" size="sm" onClick={handleCopy}>
+              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function ProviderNodes() {
@@ -68,6 +104,8 @@ export default function ProviderNodes() {
           </Button>
         }
       />
+
+      <ConnectBanner />
 
       {nodes.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">

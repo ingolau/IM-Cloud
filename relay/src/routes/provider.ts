@@ -6,8 +6,58 @@ import bs58 from "bs58";
 import crypto from "crypto";
 import { broadcastEvent } from "../events";
 import { storageService } from "../services/storage";
+import { authMiddleware } from "./auth";
 
 const router = Router();
+
+// POST /api/v1/provider/register — link a Solana keypair to a dashboard account
+router.post("/register", authMiddleware, (req: Request, res: Response): any => {
+  const userId = (req as any).userId;
+  const user = db.getUserById(userId);
+  if (!user || user.role !== "provider") {
+    return res.status(403).json({ error: "Provider account required" });
+  }
+
+  const { provider_pubkey, gpu_model, vram_gb, performance_score } = req.body;
+  if (!provider_pubkey) {
+    return res.status(400).json({ error: "Missing provider_pubkey" });
+  }
+
+  // Validate it looks like a Solana pubkey
+  try {
+    new PublicKey(provider_pubkey);
+  } catch (e) {
+    return res.status(400).json({ error: "Invalid provider_pubkey format" });
+  }
+
+  // Check if this pubkey is already registered to any user
+  const existingNode = db.getNodeByPubkey(provider_pubkey);
+  if (existingNode) {
+    if (existingNode.userId === userId) {
+      // Already registered to this user — just return it
+      return res.json({ node: existingNode, message: "Node already registered" });
+    }
+    return res.status(409).json({ error: "This provider keypair is already linked to a different account" });
+  }
+
+  // Create the node linked to this user
+  const node = db.createNode({
+    id: crypto.randomUUID(),
+    userId,
+    pubkey: provider_pubkey,
+    gpuModel: gpu_model || "Unknown GPU",
+    vramGb: vram_gb || 0,
+    performanceScore: performance_score || 0,
+    isActive: false, // will go online on first heartbeat
+    reputation: 0,
+    tasksCompleted: 0,
+    totalEarnings: 0,
+    lastSeen: new Date().toISOString(),
+    lastHeartbeat: null,
+  });
+
+  return res.json({ node, message: "Provider node registered. Start the client to go online." });
+});
 
 // POST /api/v1/provider/heartbeat — provider client reports it's alive
 router.post("/heartbeat", (req: Request, res: Response): any => {

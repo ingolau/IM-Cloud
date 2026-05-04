@@ -105,6 +105,7 @@ pub async fn listen(
     _rpc_url: &str,
     keypair_path: &str,
     min_bounty: u64,
+    token: Option<&str>,
 ) -> Result<()> {
     if let Err(e) = ensure_ollama_installed().await {
         error!("Ollama installation failed or could not be started: {}", e);
@@ -114,6 +115,19 @@ pub async fn listen(
     let keypair = load_or_create_keypair(keypair_path)?;
     let provider_pubkey = keypair.pubkey().to_string();
     info!("Provider Pubkey: {}", provider_pubkey);
+
+    // If a dashboard JWT token was provided, register this node with the relay
+    // so it's linked to the user's web account
+    if let Some(jwt) = token {
+        info!("Registering provider node with dashboard account...");
+        if let Err(e) = register_with_relay(relay_url, jwt, &provider_pubkey).await {
+            error!("Failed to register with relay: {}", e);
+            error!("Heartbeat will still work if the node was previously registered via the dashboard.");
+        }
+    } else {
+        info!("No dashboard token provided. Make sure this node's pubkey is registered via the dashboard or it won't receive heartbeats.");
+    }
+
     info!("Starting provider client loop...");
     info!("Listening to relay at {} for tasks...", relay_url);
 
@@ -173,6 +187,29 @@ async fn send_heartbeat(client: &Client, relay_url: &str, provider_pubkey: &str)
         return Err(anyhow::anyhow!("Heartbeat rejected: {}", err_text));
     }
 
+    Ok(())
+}
+
+/// Register this provider node with the relay, linking it to the dashboard account.
+/// The JWT token authenticates the request to the user's account.
+async fn register_with_relay(relay_url: &str, jwt: &str, provider_pubkey: &str) -> Result<()> {
+    let url = format!("{}/api/v1/provider/register", relay_url);
+    let client = Client::new();
+    let resp = client.post(&url)
+        .header("Authorization", format!("Bearer {}", jwt))
+        .json(&serde_json::json!({
+            "provider_pubkey": provider_pubkey,
+        }))
+        .send()
+        .await?;
+
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let err_text = resp.text().await?;
+        return Err(anyhow::anyhow!("Registration failed ({}): {}", status, err_text));
+    }
+
+    info!("Provider node registered with dashboard account!");
     Ok(())
 }
 

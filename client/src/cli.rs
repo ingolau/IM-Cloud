@@ -7,7 +7,7 @@ pub struct Cli {
     pub command: Option<Commands>,
 
     /// URL for the Off-chain Relay
-    #[arg(short = 'l', long, default_value = "http://localhost:3000")]
+    #[arg(short = 'l', long, default_value = "http://localhost:3001")]
     pub relay_url: String,
 
     /// RPC URL for Solana
@@ -17,6 +17,10 @@ pub struct Cli {
     /// Path to the provider's keypair JSON file
     #[arg(short, long, default_value = "provider_keypair.json")]
     pub keypair_path: String,
+
+    /// Dashboard JWT token (links this provider to your web account)
+    #[arg(short = 't', long)]
+    pub token: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -55,7 +59,7 @@ mod tests {
             }
             _ => panic!("Expected Register command"),
         }
-        assert_eq!(cli.relay_url, "http://localhost:3000");
+        assert_eq!(cli.relay_url, "http://localhost:3001");
         assert_eq!(cli.rpc_url, "http://127.0.0.1:8899");
         assert_eq!(cli.keypair_path, "provider_keypair.json");
     }
