@@ -175,6 +175,84 @@ pub async fn listen(
     }
 }
 
+/// Like listen(), but checks a stop flag so the GUI can stop it gracefully.
+pub async fn listen_with_stop(
+    relay_url: &str,
+    rpc_url: &str,
+    keypair_path: &str,
+    min_bounty: u64,
+    token: Option<&str>,
+    should_stop: &std::sync::atomic::AtomicBool,
+) -> Result<()> {
+    use std::sync::atomic::Ordering;
+
+    if let Err(e) = ensure_ollama_installed().await {
+        error!("Ollama installation failed or could not be started: {}", e);
+        error!("You may need to manually install Ollama from https://ollama.com");
+    }
+
+    let keypair = load_or_create_keypair(keypair_path)?;
+    let provider_pubkey = keypair.pubkey().to_string();
+    info!("Provider Pubkey: {}", provider_pubkey);
+
+    if let Some(jwt) = token {
+        info!("Registering provider node with dashboard account...");
+        if let Err(e) = register_with_relay(relay_url, jwt, &provider_pubkey).await {
+            error!("Failed to register with relay: {}", e);
+        }
+    }
+
+    info!("Listening to relay at {} for tasks...", relay_url);
+
+    let client = Client::new();
+    let engine = OllamaEngine::new("http://localhost:11434");
+
+    while !should_stop.load(Ordering::SeqCst) {
+        if let Err(e) = send_heartbeat(&client, relay_url, &provider_pubkey).await {
+            debug!("Heartbeat failed: {}", e);
+        }
+
+        let url = format!(
+            "{}/api/v1/provider/tasks/pending?min_bounty={}",
+            relay_url, min_bounty
+        );
+        match client.get(&url).send().await {
+            Ok(resp) => {
+                if resp.status().is_success() {
+                    let tasks: Vec<PendingTask> = resp.json().await?;
+                    if tasks.is_empty() {
+                        debug!("No tasks available. Polling again in 5s...");
+                    } else {
+                        info!("Found {} pending tasks!", tasks.len());
+                        for task in tasks {
+                            if should_stop.load(Ordering::SeqCst) { break; }
+                            if let Err(e) =
+                                claim_and_execute_task(&client, relay_url, &keypair, task, &engine).await
+                            {
+                                error!("Failed to process task: {}", e);
+                            }
+                        }
+                    }
+                } else {
+                    error!("Relay responded with status: {}", resp.status());
+                }
+            }
+            Err(e) => {
+                error!("Failed to fetch pending tasks from relay: {}", e);
+            }
+        }
+
+        // Sleep in small increments so we can check the stop flag
+        for _ in 0..50 {
+            if should_stop.load(Ordering::SeqCst) { break; }
+            sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    info!("Provider node stopped.");
+    Ok(())
+}
+
 async fn send_heartbeat(client: &Client, relay_url: &str, provider_pubkey: &str) -> Result<()> {
     let url = format!("{}/api/v1/provider/heartbeat", relay_url);
     let resp = client.post(&url)
