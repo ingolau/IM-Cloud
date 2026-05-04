@@ -70,7 +70,7 @@ router.post("/provider/nodes", (req: Request, res: Response): any => {
   return res.json(node);
 });
 
-// PATCH /api/v1/dashboard/provider/nodes/:nodeId/toggle
+  // PATCH /api/v1/dashboard/provider/nodes/:nodeId/toggle
 router.patch("/provider/nodes/:nodeId/toggle", (req: Request, res: Response): any => {
   const userId = (req as any).userId;
   const user = db.getUserById(userId);
@@ -91,6 +91,27 @@ router.patch("/provider/nodes/:nodeId/toggle", (req: Request, res: Response): an
 
   const updated = db.toggleNode(nodeId, active);
   return res.json(updated);
+});
+
+// DELETE /api/v1/dashboard/provider/nodes/:nodeId
+router.delete("/provider/nodes/:nodeId", (req: Request, res: Response): any => {
+  const userId = (req as any).userId;
+  const user = db.getUserById(userId);
+  if (!user || user.role !== "provider") {
+    return res.status(403).json({ error: "Provider access required" });
+  }
+
+  const nodeId = String(req.params.nodeId);
+  const node = db.getNodeById(nodeId);
+  if (!node) {
+    return res.status(404).json({ error: "Node not found" });
+  }
+  if (node.userId !== userId) {
+    return res.status(403).json({ error: "Not your node" });
+  }
+
+  db.deleteNode(nodeId);
+  return res.json({ ok: true });
 });
 
 // GET /api/v1/dashboard/provider/earnings

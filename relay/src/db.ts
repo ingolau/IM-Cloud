@@ -319,6 +319,10 @@ class AppDatabase {
     return this.getNodeById(nodeId);
   }
 
+  deleteNode(nodeId: string) {
+    this.db.prepare("DELETE FROM provider_nodes WHERE id = ?").run(nodeId);
+  }
+
   getActiveNodeCount(userId: string): number {
     const row = this.db.prepare(
       "SELECT COUNT(*) as c FROM provider_nodes WHERE user_id = ? AND is_active = 1"

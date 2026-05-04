@@ -99,6 +99,12 @@ class ApiClient {
     });
   }
 
+  async deleteNode(nodeId: string) {
+    return this.request<{ ok: boolean }>(`/dashboard/provider/nodes/${nodeId}`, {
+      method: 'DELETE',
+    });
+  }
+
   async getProviderEarnings() {
     return this.request<{ daily: { date: string; earnings: number }[] }>('/dashboard/provider/earnings');
   }
