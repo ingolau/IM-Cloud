@@ -53,12 +53,12 @@ function ConnectBanner() {
             <CopyButton text={command} label="Copy Cmd" />
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <Key className="h-3 w-3 text-indigo-400" />
               <span className="text-xs text-indigo-500">Token only:</span>
             </div>
-            <code className="bg-white/60 rounded px-2 py-0.5 text-xs font-mono text-gray-600 max-w-[120px] truncate select-all">
-              {token ? `${token.slice(0, 8)}...` : '—'}
+            <code className="flex-1 bg-white/60 rounded px-2 py-0.5 text-xs font-mono text-gray-600 break-all select-all">
+              {token || '—'}
             </code>
             <CopyButton text={token} label="Copy Token" />
           </div>
