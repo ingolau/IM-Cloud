@@ -42,8 +42,9 @@ RUN npm install -g pnpm
 COPY pnpm-workspace.yaml package.json ./
 COPY relay/package.json ./relay/
 
-# Install production dependencies only
+# Install production dependencies only — then rebuild native modules
 RUN pnpm install --filter @im-cloud/relay... --prod
+RUN cd /app/relay && npm rebuild better-sqlite3
 
 # Copy built relay
 COPY --from=builder /app/relay/dist/ ./relay/dist/
