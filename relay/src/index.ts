@@ -20,6 +20,8 @@ indexer.start();
 setInterval(() => {
   const swept = db.sweepStaleNodes();
   if (swept > 0) console.log(`Swept ${swept} stale node(s) offline`);
+  const tasks = db.sweepStaleTasks();
+  if (tasks > 0) console.log(`Reset ${tasks} stale task(s) back to Pending`);
 }, 15_000);
 
 app.use(cors());

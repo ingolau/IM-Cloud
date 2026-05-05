@@ -152,6 +152,31 @@ router.post("/tasks/:task_id/claim", async (req: Request, res: Response): Promis
   }
 });
 
+// POST /api/v1/provider/tasks/:task_id/release — provider releases task back to Pending on failure
+router.post("/tasks/:task_id/release", async (req: Request, res: Response): Promise<any> => {
+  try {
+    const taskId = req.params.task_id as string;
+    const { provider_pubkey } = req.body;
+
+    const task = db.getTask(taskId);
+    if (!task) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+    if (task.status !== "Assigned") {
+      return res.status(400).json({ error: "Task is not assigned" });
+    }
+    if (task.providerPubkey !== provider_pubkey) {
+      return res.status(403).json({ error: "Not your task" });
+    }
+
+    db.updateTask(taskId, { status: "Pending", providerPubkey: undefined as any });
+    console.log(`Task ${taskId} released back to Pending by ${provider_pubkey}`);
+    return res.json({ status: "Pending" });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // Endpoint to submit the inference result
 router.post("/tasks/:task_id/result", async (req: Request, res: Response): Promise<any> => {
   try {

@@ -350,7 +350,15 @@ async fn claim_and_execute_task<E: InferenceEngine>(
         task.task_id
     );
 
-    let inference_result = engine.execute(&task.model_id, &task.prompt).await?;
+    // Run inference — if this fails, release the task back to Pending
+    let inference_result = match engine.execute(&task.model_id, &task.prompt).await {
+        Ok(r) => r,
+        Err(e) => {
+            error!("Inference failed: {}. Releasing task.", e);
+            let _ = release_task(client, relay_url, &task.task_id, &keypair.pubkey().to_string()).await;
+            return Err(e);
+        }
+    };
 
     info!("Inference complete. Submitting result to relay...");
 
@@ -377,7 +385,8 @@ async fn claim_and_execute_task<E: InferenceEngine>(
 
     if !res_resp.status().is_success() {
         let err_text = res_resp.text().await?;
-        error!("Failed to submit result: {}", err_text);
+        error!("Failed to submit result: {}. Releasing task.", err_text);
+        let _ = release_task(client, relay_url, &task.task_id, &keypair.pubkey().to_string()).await;
         return Ok(());
     }
 
@@ -392,6 +401,15 @@ async fn claim_and_execute_task<E: InferenceEngine>(
     );
     info!("(In a production environment, this payload would be signed and sent to Solana)");
 
+    Ok(())
+}
+
+async fn release_task(client: &Client, relay_url: &str, task_id: &str, provider_pubkey: &str) -> Result<()> {
+    let url = format!("{}/api/v1/provider/tasks/{}/release", relay_url, task_id);
+    client.post(&url)
+        .json(&serde_json::json!({ "provider_pubkey": provider_pubkey }))
+        .send()
+        .await?;
     Ok(())
 }
 

@@ -364,6 +364,15 @@ class AppDatabase {
     return result.changes;
   }
 
+  /** Reset Assigned tasks older than cutoff back to Pending (provider crashed or timed out) */
+  sweepStaleTasks(): number {
+    const cutoff = Date.now() - 5 * 60 * 1000; // 5 minutes
+    const result = this.db.prepare(
+      "UPDATE tasks SET status = 'Pending', provider_pubkey = NULL WHERE status = 'Assigned' AND created_at < ?"
+    ).run(cutoff);
+    return result.changes;
+  }
+
   /** Get a node by its provider pubkey */
   getNodeByPubkey(pubkey: string): ProviderNodeRecord | undefined {
     const row = this.db.prepare("SELECT * FROM provider_nodes WHERE pubkey = ?").get(pubkey) as any;
