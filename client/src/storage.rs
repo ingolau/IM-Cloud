@@ -1,9 +1,76 @@
 use anyhow::{Context, Result};
 use log::info;
 use reqwest::Client;
-use std::fs::File;
+use serde::{Deserialize, Serialize};
+use std::fs::{self, File};
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+const CONFIG_FILENAME: &str = "provider_config.json";
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ProviderConfig {
+    pub relay_url: String,
+    pub rpc_url: String,
+    pub keypair_path: String,
+    pub dashboard_token: String,
+    pub gpu_model: String,
+    pub vram_gb: u8,
+    pub performance_score: u32,
+    pub min_bounty: u64,
+}
+
+impl Default for ProviderConfig {
+    fn default() -> Self {
+        Self {
+            relay_url: "http://localhost:3001".to_string(),
+            rpc_url: "http://127.0.0.1:8899".to_string(),
+            keypair_path: "provider_keypair.json".to_string(),
+            dashboard_token: String::new(),
+            gpu_model: "RTX 3060".to_string(),
+            vram_gb: 12,
+            performance_score: 10000,
+            min_bounty: 0,
+        }
+    }
+}
+
+impl ProviderConfig {
+    fn config_path() -> PathBuf {
+        PathBuf::from(CONFIG_FILENAME)
+    }
+
+    pub fn load() -> Self {
+        let path = Self::config_path();
+        if path.exists() {
+            match fs::read_to_string(&path) {
+                Ok(data) => match serde_json::from_str(&data) {
+                    Ok(config) => {
+                        info!("Loaded config from {}", path.display());
+                        return config;
+                    }
+                    Err(e) => {
+                        info!("Failed to parse config: {}. Using defaults.", e);
+                    }
+                },
+                Err(e) => {
+                    info!("Failed to read config: {}. Using defaults.", e);
+                }
+            }
+        }
+        Self::default()
+    }
+
+    pub fn save(&self) -> Result<()> {
+        let path = Self::config_path();
+        let data = serde_json::to_string_pretty(self).context("Failed to serialize config")?;
+        let mut file = File::create(&path).context("Failed to create config file")?;
+        file.write_all(data.as_bytes())
+            .context("Failed to write config file")?;
+        info!("Config saved to {}", path.display());
+        Ok(())
+    }
+}
 
 pub async fn download_model_from_huggingface(hf_path: &str, output_path: &Path) -> Result<()> {
     // hf_path format expected: "username/repo:filename"

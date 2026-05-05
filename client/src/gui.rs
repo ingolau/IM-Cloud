@@ -1,3 +1,4 @@
+use crate::storage::ProviderConfig;
 use eframe::egui;
 use rfd::FileDialog;
 use std::sync::Arc;
@@ -19,38 +20,21 @@ pub fn run_gui() -> Result<(), eframe::Error> {
 }
 
 struct ImCloudApp {
-    relay_url: String,
-    rpc_url: String,
-    keypair_path: String,
-    dashboard_token: String,
-    gpu_model: String,
-    vram_gb: u8,
-    performance_score: u32,
-    min_bounty: u64,
-
+    config: ProviderConfig,
     is_running: bool,
     should_stop: Arc<AtomicBool>,
     log_output: String,
-
-    // We use a channel to receive logs from the background worker
     log_rx: crossbeam_channel::Receiver<String>,
     log_tx: crossbeam_channel::Sender<String>,
-
     runtime: Arc<Runtime>,
 }
 
 impl ImCloudApp {
     fn new(_cc: &eframe::CreationContext<'_>) -> Self {
         let (log_tx, log_rx) = crossbeam_channel::unbounded();
+        let config = ProviderConfig::load();
         Self {
-            relay_url: "http://localhost:3001".to_string(),
-            rpc_url: "http://127.0.0.1:8899".to_string(),
-            keypair_path: "provider_keypair.json".to_string(),
-            dashboard_token: String::new(),
-            gpu_model: "RTX 3060".to_string(),
-            vram_gb: 12,
-            performance_score: 10000,
-            min_bounty: 0,
+            config,
             is_running: false,
             should_stop: Arc::new(AtomicBool::new(false)),
             log_output: String::new(),
@@ -63,6 +47,12 @@ impl ImCloudApp {
     fn append_log(&mut self, msg: &str) {
         self.log_output.push_str(msg);
         self.log_output.push('\n');
+    }
+
+    fn save_config(&self) {
+        if let Err(e) = self.config.save() {
+            log::warn!("Failed to save config: {}", e);
+        }
     }
 }
 
@@ -83,12 +73,16 @@ impl eframe::App for ImCloudApp {
                     ui.label(egui::RichText::new("Dashboard Account").strong());
                     ui.horizontal(|ui| {
                         ui.label("Token:");
-                        let token_hint = if self.dashboard_token.is_empty() {
+                        let token_hint = if self.config.dashboard_token.is_empty() {
                             "Paste your dashboard JWT token here".to_string()
                         } else {
-                            format!("{}...{}", &self.dashboard_token[..10.min(self.dashboard_token.len())], &self.dashboard_token[self.dashboard_token.len().saturating_sub(6)..])
+                            format!("{}...{}", &self.config.dashboard_token[..10.min(self.config.dashboard_token.len())], &self.config.dashboard_token[self.config.dashboard_token.len().saturating_sub(6)..])
                         };
-                        ui.add(egui::TextEdit::singleline(&mut self.dashboard_token).hint_text(token_hint).password(true).desired_width(400.0));
+                        let prev = self.config.dashboard_token.clone();
+                        ui.add(egui::TextEdit::singleline(&mut self.config.dashboard_token).hint_text(token_hint).password(true).desired_width(400.0));
+                        if self.config.dashboard_token != prev {
+                            self.save_config();
+                        }
                     });
                     ui.add_space(2.0);
                     ui.label(egui::RichText::new("Get your token from the dashboard → My Nodes → Connect Provider").small().color(egui::Color32::GRAY));
@@ -99,20 +93,27 @@ impl eframe::App for ImCloudApp {
                     ui.label(egui::RichText::new("Configuration").strong());
                     ui.horizontal(|ui| {
                         ui.label("Relay URL:");
-                        ui.text_edit_singleline(&mut self.relay_url);
+                        let prev = self.config.relay_url.clone();
+                        ui.text_edit_singleline(&mut self.config.relay_url);
+                        if self.config.relay_url != prev { self.save_config(); }
                     });
                     ui.horizontal(|ui| {
                         ui.label("RPC URL:");
-                        ui.text_edit_singleline(&mut self.rpc_url);
+                        let prev = self.config.rpc_url.clone();
+                        ui.text_edit_singleline(&mut self.config.rpc_url);
+                        if self.config.rpc_url != prev { self.save_config(); }
                     });
                     ui.horizontal(|ui| {
                         ui.label("Keypair Path:");
-                        ui.text_edit_singleline(&mut self.keypair_path);
+                        let prev = self.config.keypair_path.clone();
+                        ui.text_edit_singleline(&mut self.config.keypair_path);
+                        if self.config.keypair_path != prev { self.save_config(); }
                         if ui.button("Browse...").clicked() {
                             if let Some(path) = FileDialog::new()
                                 .add_filter("JSON", &["json"])
                                 .pick_file() {
-                                self.keypair_path = path.display().to_string();
+                                self.config.keypair_path = path.display().to_string();
+                                self.save_config();
                             }
                         }
                     });
@@ -123,15 +124,21 @@ impl eframe::App for ImCloudApp {
                     ui.label(egui::RichText::new("Hardware").strong());
                     ui.horizontal(|ui| {
                         ui.label("GPU Model:");
-                        ui.text_edit_singleline(&mut self.gpu_model);
+                        let prev = self.config.gpu_model.clone();
+                        ui.text_edit_singleline(&mut self.config.gpu_model);
+                        if self.config.gpu_model != prev { self.save_config(); }
                     });
                     ui.horizontal(|ui| {
                         ui.label("VRAM (GB):");
-                        ui.add(egui::DragValue::new(&mut self.vram_gb).speed(1.0));
+                        let prev = self.config.vram_gb;
+                        ui.add(egui::DragValue::new(&mut self.config.vram_gb).speed(1.0));
+                        if self.config.vram_gb != prev { self.save_config(); }
                     });
                     ui.horizontal(|ui| {
                         ui.label("Performance Score:");
-                        ui.add(egui::DragValue::new(&mut self.performance_score).speed(100.0));
+                        let prev = self.config.performance_score;
+                        ui.add(egui::DragValue::new(&mut self.config.performance_score).speed(100.0));
+                        if self.config.performance_score != prev { self.save_config(); }
                     });
                 });
 
@@ -140,25 +147,27 @@ impl eframe::App for ImCloudApp {
                     ui.label(egui::RichText::new("Inference Worker").strong());
                     ui.horizontal(|ui| {
                         ui.label("Minimum Bounty:");
-                        ui.add(egui::DragValue::new(&mut self.min_bounty).speed(10.0));
+                        let prev = self.config.min_bounty;
+                        ui.add(egui::DragValue::new(&mut self.config.min_bounty).speed(10.0));
+                        if self.config.min_bounty != prev { self.save_config(); }
                     });
 
                     ui.add_space(4.0);
 
                     ui.horizontal(|ui| {
                         if !self.is_running {
-                            let can_start = !self.dashboard_token.is_empty();
+                            let can_start = !self.config.dashboard_token.is_empty();
                             if ui.add_enabled(can_start, egui::Button::new("▶  Start Listening")).clicked() {
                                 self.is_running = true;
                                 self.should_stop.store(false, Ordering::SeqCst);
                                 self.append_log("Starting provider node...");
 
                                 let log_tx = self.log_tx.clone();
-                                let relay = self.relay_url.clone();
-                                let rpc = self.rpc_url.clone();
-                                let kp = self.keypair_path.clone();
-                                let min_bounty = self.min_bounty;
-                                let token = self.dashboard_token.clone();
+                                let relay = self.config.relay_url.clone();
+                                let rpc = self.config.rpc_url.clone();
+                                let kp = self.config.keypair_path.clone();
+                                let min_bounty = self.config.min_bounty;
+                                let token = self.config.dashboard_token.clone();
                                 let should_stop = self.should_stop.clone();
                                 let ctx_clone = ctx.clone();
 
