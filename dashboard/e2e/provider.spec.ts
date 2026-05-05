@@ -24,13 +24,13 @@ test.describe('Provider Dashboard', () => {
   test('should navigate to My Nodes page', async ({ page }) => {
     await page.getByRole('link', { name: /my nodes/i }).click();
     await expect(page).toHaveURL(/\/nodes/);
-    await expect(page.getByText('My Nodes')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /my nodes/i })).toBeVisible();
   });
 
   test('should navigate to Earnings page', async ({ page }) => {
     await page.getByRole('link', { name: /earnings/i }).click();
     await expect(page).toHaveURL(/\/earnings/);
-    await expect(page.getByText('Earnings')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Earnings', exact: true })).toBeVisible();
   });
 
   test('should show provider-specific sidebar navigation', async ({ page }) => {

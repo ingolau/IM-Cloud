@@ -21,9 +21,8 @@ test.describe('Consumer Dashboard', () => {
     await expect(page.getByText('Pending', { exact: true }).first()).toBeVisible();
   });
 
-  test('should show quick start section', async ({ page }) => {
-    await expect(page.getByText('Quick Start')).toBeVisible();
-    await expect(page.getByText(/npm install @im-cloud\/sdk/)).toBeVisible();
+  test('should show inference chat panel', async ({ page }) => {
+    await expect(page.getByText('Inference Chat')).toBeVisible();
   });
 
   test('should show consumer-specific sidebar navigation', async ({ page }) => {
