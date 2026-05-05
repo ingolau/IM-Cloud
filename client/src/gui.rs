@@ -168,11 +168,14 @@ impl eframe::App for ImCloudApp {
                                 let kp = self.config.keypair_path.clone();
                                 let min_bounty = self.config.min_bounty;
                                 let token = self.config.dashboard_token.clone();
+                                let gpu_model = self.config.gpu_model.clone();
+                                let vram_gb = self.config.vram_gb;
+                                let perf_score = self.config.performance_score;
                                 let should_stop = self.should_stop.clone();
                                 let ctx_clone = ctx.clone();
 
                                 self.runtime.spawn(async move {
-                                    match crate::commands::listen_with_stop(&relay, &rpc, &kp, min_bounty, Some(&token), &should_stop).await {
+                                    match crate::commands::listen_with_stop(&relay, &rpc, &kp, min_bounty, Some(&token), &gpu_model, vram_gb, perf_score, &should_stop).await {
                                         Ok(_) => {
                                             let _ = log_tx.send("Node stopped.".to_string());
                                         }

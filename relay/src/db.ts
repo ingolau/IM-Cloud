@@ -323,6 +323,17 @@ class AppDatabase {
     this.db.prepare("DELETE FROM provider_nodes WHERE id = ?").run(nodeId);
   }
 
+  updateNodeSpecs(nodeId: string, gpuModel?: string, vramGb?: number, performanceScore?: number) {
+    const existing = this.getNodeById(nodeId);
+    if (!existing) return;
+    const gpu = gpuModel || existing.gpuModel;
+    const vram = vramGb ?? existing.vramGb;
+    const score = performanceScore ?? existing.performanceScore;
+    this.db.prepare(
+      "UPDATE provider_nodes SET gpu_model = ?, vram_gb = ?, performance_score = ? WHERE id = ?"
+    ).run(gpu, vram, score, nodeId);
+  }
+
   getActiveNodeCount(userId: string): number {
     const row = this.db.prepare(
       "SELECT COUNT(*) as c FROM provider_nodes WHERE user_id = ? AND is_active = 1"

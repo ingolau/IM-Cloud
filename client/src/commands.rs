@@ -106,6 +106,9 @@ pub async fn listen(
     keypair_path: &str,
     min_bounty: u64,
     token: Option<&str>,
+    gpu_model: &str,
+    vram_gb: u8,
+    performance_score: u32,
 ) -> Result<()> {
     if let Err(e) = ensure_ollama_installed().await {
         error!("Ollama installation failed or could not be started: {}", e);
@@ -120,7 +123,7 @@ pub async fn listen(
     // so it's linked to the user's web account
     if let Some(jwt) = token {
         info!("Registering provider node with dashboard account...");
-        if let Err(e) = register_with_relay(relay_url, jwt, &provider_pubkey).await {
+        if let Err(e) = register_with_relay(relay_url, jwt, &provider_pubkey, gpu_model, vram_gb, performance_score).await {
             error!("Failed to register with relay: {}", e);
             error!("Heartbeat will still work if the node was previously registered via the dashboard.");
         }
@@ -178,10 +181,13 @@ pub async fn listen(
 /// Like listen(), but checks a stop flag so the GUI can stop it gracefully.
 pub async fn listen_with_stop(
     relay_url: &str,
-    rpc_url: &str,
+    _rpc_url: &str,
     keypair_path: &str,
     min_bounty: u64,
     token: Option<&str>,
+    gpu_model: &str,
+    vram_gb: u8,
+    performance_score: u32,
     should_stop: &std::sync::atomic::AtomicBool,
 ) -> Result<()> {
     use std::sync::atomic::Ordering;
@@ -197,7 +203,7 @@ pub async fn listen_with_stop(
 
     if let Some(jwt) = token {
         info!("Registering provider node with dashboard account...");
-        if let Err(e) = register_with_relay(relay_url, jwt, &provider_pubkey).await {
+        if let Err(e) = register_with_relay(relay_url, jwt, &provider_pubkey, gpu_model, vram_gb, performance_score).await {
             error!("Failed to register with relay: {}", e);
         }
     }
@@ -270,13 +276,16 @@ async fn send_heartbeat(client: &Client, relay_url: &str, provider_pubkey: &str)
 
 /// Register this provider node with the relay, linking it to the dashboard account.
 /// The JWT token authenticates the request to the user's account.
-async fn register_with_relay(relay_url: &str, jwt: &str, provider_pubkey: &str) -> Result<()> {
+async fn register_with_relay(relay_url: &str, jwt: &str, provider_pubkey: &str, gpu_model: &str, vram_gb: u8, performance_score: u32) -> Result<()> {
     let url = format!("{}/api/v1/provider/register", relay_url);
     let client = Client::new();
     let resp = client.post(&url)
         .header("Authorization", format!("Bearer {}", jwt))
         .json(&serde_json::json!({
             "provider_pubkey": provider_pubkey,
+            "gpu_model": gpu_model,
+            "vram_gb": vram_gb,
+            "performance_score": performance_score,
         }))
         .send()
         .await?;

@@ -38,7 +38,16 @@ fn main() {
                     .await
                 }
                 Commands::Listen { min_bounty } => {
-                    commands::listen(&cli.relay_url, &cli.rpc_url, &cli.keypair_path, *min_bounty, cli.token.as_deref()).await
+                    commands::listen(
+                        &cli.relay_url,
+                        &cli.rpc_url,
+                        &cli.keypair_path,
+                        *min_bounty,
+                        cli.token.as_deref(),
+                        "Unknown GPU",
+                        0,
+                        0,
+                    ).await
                 }
             };
 

@@ -34,7 +34,12 @@ router.post("/register", authMiddleware, (req: Request, res: Response): any => {
   const existingNode = db.getNodeByPubkey(provider_pubkey);
   if (existingNode) {
     if (existingNode.userId === userId) {
-      // Already registered to this user — just return it
+      // Already registered to this user — update specs if provided
+      if (gpu_model || vram_gb || performance_score) {
+        db.updateNodeSpecs(existingNode.id, gpu_model, vram_gb, performance_score);
+        const updated = db.getNodeById(existingNode.id);
+        return res.json({ node: updated, message: "Node specs updated" });
+      }
       return res.json({ node: existingNode, message: "Node already registered" });
     }
     return res.status(409).json({ error: "This provider keypair is already linked to a different account" });
