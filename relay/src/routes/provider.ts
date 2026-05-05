@@ -142,6 +142,7 @@ router.post("/tasks/:task_id/claim", async (req: Request, res: Response): Promis
       status: "Assigned",
       providerPubkey: provider_pubkey,
     });
+    console.log(`Task ${taskId} claimed by provider ${provider_pubkey}`);
 
     broadcastEvent({ event: "task_assigned", data: { task_id: taskId, provider: provider_pubkey } });
 
@@ -207,6 +208,7 @@ router.post("/tasks/:task_id/result", async (req: Request, res: Response): Promi
       resultData: result_data,
       proof,
     });
+    console.log(`Task ${taskId} completed by ${provider_pubkey}, result: ${resultUri}`);
 
     broadcastEvent({ event: "task_completed", data: { task_id: taskId, result_uri: resultUri, proof } });
 

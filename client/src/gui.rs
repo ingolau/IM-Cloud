@@ -175,7 +175,7 @@ impl eframe::App for ImCloudApp {
                                 let ctx_clone = ctx.clone();
 
                                 self.runtime.spawn(async move {
-                                    match crate::commands::listen_with_stop(&relay, &rpc, &kp, min_bounty, Some(&token), &gpu_model, vram_gb, perf_score, &should_stop).await {
+                                    match crate::commands::listen_with_stop(&relay, &rpc, &kp, min_bounty, Some(&token), &gpu_model, vram_gb, perf_score, &should_stop, Some(log_tx.clone())).await {
                                         Ok(_) => {
                                             let _ = log_tx.send("Node stopped.".to_string());
                                         }

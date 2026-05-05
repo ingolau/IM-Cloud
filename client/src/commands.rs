@@ -189,26 +189,38 @@ pub async fn listen_with_stop(
     vram_gb: u8,
     performance_score: u32,
     should_stop: &std::sync::atomic::AtomicBool,
+    log_sender: Option<crossbeam_channel::Sender<String>>,
 ) -> Result<()> {
     use std::sync::atomic::Ordering;
 
+    let log_msg = |msg: &str| {
+        info!("{}", msg);
+        if let Some(ref tx) = log_sender {
+            let _ = tx.send(msg.to_string());
+        }
+    };
+
+    log_msg("Checking Ollama installation...");
     if let Err(e) = ensure_ollama_installed().await {
-        error!("Ollama installation failed or could not be started: {}", e);
-        error!("You may need to manually install Ollama from https://ollama.com");
+        log_msg(&format!("⚠ Ollama not ready: {}. Install from https://ollama.com", e));
+    } else {
+        log_msg("✓ Ollama is running");
     }
 
     let keypair = load_or_create_keypair(keypair_path)?;
     let provider_pubkey = keypair.pubkey().to_string();
-    info!("Provider Pubkey: {}", provider_pubkey);
+    log_msg(&format!("Provider Pubkey: {}", provider_pubkey));
 
     if let Some(jwt) = token {
-        info!("Registering provider node with dashboard account...");
+        log_msg("Registering node with dashboard...");
         if let Err(e) = register_with_relay(relay_url, jwt, &provider_pubkey, gpu_model, vram_gb, performance_score).await {
-            error!("Failed to register with relay: {}", e);
+            log_msg(&format!("⚠ Registration failed: {}", e));
+        } else {
+            log_msg("✓ Node registered");
         }
     }
 
-    info!("Listening to relay at {} for tasks...", relay_url);
+    log_msg(&format!("Listening to relay at {} for tasks...", relay_url));
 
     let client = Client::new();
     let engine = OllamaEngine::new("http://localhost:11434");
@@ -229,22 +241,25 @@ pub async fn listen_with_stop(
                     if tasks.is_empty() {
                         debug!("No tasks available. Polling again in 5s...");
                     } else {
-                        info!("Found {} pending tasks!", tasks.len());
+                        log_msg(&format!("Found {} pending task(s)!", tasks.len()));
                         for task in tasks {
                             if should_stop.load(Ordering::SeqCst) { break; }
+                            log_msg(&format!("Claiming task {} (model: {})...", &task.task_id[..8], task.model_id));
                             if let Err(e) =
                                 claim_and_execute_task(&client, relay_url, &keypair, task, &engine).await
                             {
-                                error!("Failed to process task: {}", e);
+                                log_msg(&format!("✗ Task failed: {}", e));
+                            } else {
+                                log_msg("✓ Task completed and result submitted");
                             }
                         }
                     }
                 } else {
-                    error!("Relay responded with status: {}", resp.status());
+                    log_msg(&format!("Relay error: status {}", resp.status()));
                 }
             }
             Err(e) => {
-                error!("Failed to fetch pending tasks from relay: {}", e);
+                log_msg(&format!("Cannot reach relay: {}", e));
             }
         }
 

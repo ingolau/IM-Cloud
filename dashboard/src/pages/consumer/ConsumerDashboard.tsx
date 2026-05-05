@@ -47,7 +47,7 @@ function InferenceChat() {
   useEffect(scrollToBottom, [messages]);
 
   const pollForResult = async (taskId: string, msgId: string) => {
-    const maxAttempts = 60; // 60 * 2s = 2min max wait
+    const maxAttempts = 150; // 150 * 2s = 5min max wait
     for (let i = 0; i < maxAttempts; i++) {
       await new Promise((r) => setTimeout(r, 2000));
       try {
