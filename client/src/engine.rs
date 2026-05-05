@@ -126,19 +126,46 @@ impl OllamaEngine {
     }
     
     async fn ensure_model(&self, model_id: &str) -> Result<()> {
+        // First check if the model already exists locally
+        let models_url = format!("{}/tags", self.api_url);
+        if let Ok(resp) = self.client.get(&models_url).send().await {
+            if resp.status().is_success() {
+                if let Ok(body) = resp.json::<serde_json::Value>().await {
+                    if let Some(models) = body["models"].as_array() {
+                        let exists = models.iter().any(|m| {
+                            m["name"].as_str().map(|n| n.starts_with(model_id)).unwrap_or(false)
+                                || m["model"].as_str().map(|n| n == model_id).unwrap_or(false)
+                        });
+                        if exists {
+                            info!("Model '{}' already available locally", model_id);
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+        }
+
         let url = format!("{}/pull", self.api_url);
-        
-        info!("Ensuring model '{}' is downloaded in Ollama...", model_id);
-        
+        info!("Pulling model '{}' (this may take a while on first run)...", model_id);
+
         let res = self.client.post(&url)
-            .json(&json!({ "name": model_id }))
+            .json(&json!({ "name": model_id, "stream": true }))
+            .timeout(std::time::Duration::from_secs(600)) // 10 min max for large models
             .send()
             .await?;
-            
+
         if !res.status().is_success() {
             let err = res.text().await?;
-            return Err(anyhow!("Failed to pull model: {}", err));
+            return Err(anyhow!("Failed to pull model '{}': {}", model_id, err));
         }
+
+        // Consume the full streamed response to wait for the pull to finish
+        let body = res.text().await?;
+        if body.contains("\"error\"") {
+            return Err(anyhow!("Pull failed for '{}': {}", model_id, body));
+        }
+
+        info!("Model '{}' downloaded successfully", model_id);
         Ok(())
     }
 }
