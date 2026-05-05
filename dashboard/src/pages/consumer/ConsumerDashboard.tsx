@@ -8,6 +8,14 @@ import { DashboardStats, Task } from '../../types';
 import StatusBadge from '../../components/ui/StatusBadge';
 import LoadingSpinner from '../../components/ui/LoadingSpinner';
 
+/** Works in non-secure contexts (HTTP) where crypto.randomUUID() is unavailable */
+function uuid(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -87,8 +95,8 @@ function InferenceChat() {
     const prompt = input.trim();
     if (!prompt || sending) return;
 
-    const userMsgId = crypto.randomUUID();
-    const botMsgId = crypto.randomUUID();
+    const userMsgId = uuid();
+    const botMsgId = uuid();
 
     setMessages((prev) => [
       ...prev,
