@@ -100,18 +100,6 @@ impl eframe::App for ImCloudApp {
                 ui.group(|ui| {
                     ui.label(egui::RichText::new("Configuration").strong());
                     ui.horizontal(|ui| {
-                        ui.label("Relay URL:");
-                        let prev = self.config.relay_url.clone();
-                        ui.text_edit_singleline(&mut self.config.relay_url);
-                        if self.config.relay_url != prev { self.save_config(); }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("RPC URL:");
-                        let prev = self.config.rpc_url.clone();
-                        ui.text_edit_singleline(&mut self.config.rpc_url);
-                        if self.config.rpc_url != prev { self.save_config(); }
-                    });
-                    ui.horizontal(|ui| {
                         ui.label("Keypair Path:");
                         let prev = self.config.keypair_path.clone();
                         ui.text_edit_singleline(&mut self.config.keypair_path);
