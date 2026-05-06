@@ -46,3 +46,9 @@ Thumbs.db
 
 # SQLite database
 data/
+
+# Test results
+test-results/
+
+# E2E provider config
+e2e_provider.json
