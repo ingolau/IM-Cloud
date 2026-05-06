@@ -1,0 +1,32 @@
+name: Deploy im-pointcloud
+run-name: ${{ github.actor }} is updating ${{ github.event.repository.name }} 🚀
+on: 
+  push:
+    branches:
+      - "deploy"
+jobs:
+  Deploy:
+    runs-on: ubuntu-latest
+    steps:
+    - name: SSH to server and run update script
+      env:
+        SUPER_SECRET: ${{ secrets.ACTIONKEY }}
+      run: |
+       which ssh-agent || ( apt-get install -qq openssh-client )
+       eval $(ssh-agent -s)
+       ssh-add <(echo "$SUPER_SECRET" | base64 -d)
+       ssh -o StrictHostKeyChecking=no -p 10234 rtx6000@ai.im-vizzle.com uptime
+       echo "Updating webserver..."
+       ssh -p 10234 rtx6000@ai.im-vizzle.com "sudo /home/rtx6000/updateIM-Cloud.sh && exit"
+       echo "${{ github.event.repository.name }} successfully deployed."
+    - uses: sarisia/actions-status-discord@v1
+      if: always()
+      with:
+        webhook: ${{ secrets.DISCORD_WEBHOOK }}
+        status: ${{ job.status }}
+        content: ""
+        title: "New ${{ github.event.repository.name }} Build"
+        description: ""
+        color: ${{ job.status == 'Success' && '0x00ff00' || '0xff0000' }}
+        url: "https://synerhub.im-vizzle.com"
+        username: GitHub Actions
