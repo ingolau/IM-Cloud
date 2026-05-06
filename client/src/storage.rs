@@ -23,7 +23,7 @@ pub struct ProviderConfig {
 impl Default for ProviderConfig {
     fn default() -> Self {
         Self {
-            relay_url: "http://localhost:3001".to_string(),
+            relay_url: "https://cloud.im-vizzle.com".to_string(),
             rpc_url: "http://127.0.0.1:8899".to_string(),
             keypair_path: "provider_keypair.json".to_string(),
             dashboard_token: String::new(),

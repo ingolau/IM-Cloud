@@ -23,6 +23,7 @@ struct ImCloudApp {
     config: ProviderConfig,
     is_running: bool,
     should_stop: Arc<AtomicBool>,
+    task_finished: Arc<AtomicBool>,
     log_output: String,
     log_rx: crossbeam_channel::Receiver<String>,
     log_tx: crossbeam_channel::Sender<String>,
@@ -37,6 +38,7 @@ impl ImCloudApp {
             config,
             is_running: false,
             should_stop: Arc::new(AtomicBool::new(false)),
+            task_finished: Arc::new(AtomicBool::new(false)),
             log_output: String::new(),
             log_rx,
             log_tx,
@@ -61,6 +63,12 @@ impl eframe::App for ImCloudApp {
         // Drain logs
         while let Ok(msg) = self.log_rx.try_recv() {
             self.append_log(&msg);
+        }
+
+        // Detect when the async task has finished and reset running state
+        if self.is_running && self.task_finished.load(Ordering::SeqCst) {
+            self.is_running = false;
+            self.task_finished.store(false, Ordering::SeqCst);
         }
 
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -172,6 +180,7 @@ impl eframe::App for ImCloudApp {
                                 let vram_gb = self.config.vram_gb;
                                 let perf_score = self.config.performance_score;
                                 let should_stop = self.should_stop.clone();
+                                let task_finished = self.task_finished.clone();
                                 let ctx_clone = ctx.clone();
 
                                 self.runtime.spawn(async move {
@@ -183,6 +192,7 @@ impl eframe::App for ImCloudApp {
                                             let _ = log_tx.send(format!("Node error: {}", e));
                                         }
                                     }
+                                    task_finished.store(true, Ordering::SeqCst);
                                     ctx_clone.request_repaint();
                                 });
                             }
@@ -190,11 +200,16 @@ impl eframe::App for ImCloudApp {
                                 ui.label(egui::RichText::new("⚠ Paste your dashboard token above to start").small().color(egui::Color32::YELLOW));
                             }
                         } else {
-                            if ui.button("⏹  Stop").clicked() {
+                            let is_stopping = self.should_stop.load(Ordering::SeqCst);
+                            if is_stopping {
+                                ui.label(egui::RichText::new("● Stopping…").color(egui::Color32::YELLOW));
+                            } else if ui.button("⏹  Stop").clicked() {
                                 self.should_stop.store(true, Ordering::SeqCst);
                                 self.append_log("Stopping provider node...");
                             }
-                            ui.label(egui::RichText::new("● Running").color(egui::Color32::GREEN));
+                            if !is_stopping {
+                                ui.label(egui::RichText::new("● Running").color(egui::Color32::GREEN));
+                            }
                         }
                     });
                 });
