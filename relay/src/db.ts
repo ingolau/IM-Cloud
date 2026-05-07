@@ -459,8 +459,7 @@ class AppDatabase {
     if (!user) return [];
 
     // Use solana_pubkey if set, otherwise fall back to matching by user id stored in consumer_pubkey
-    const consumerPubkey = user.solanaPubkey;
-    if (!consumerPubkey) return [];
+    const consumerPubkey = user.solanaPubkey || userId;
 
     const rows = this.db.prepare(`
       SELECT date(completed_at / 1000, 'unixepoch') as date, SUM(bounty) as spent

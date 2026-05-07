@@ -3,11 +3,13 @@
 mod cli;
 mod commands;
 mod engine;
+mod hardware;
 mod storage;
 mod gui;
 
 use clap::Parser;
 use cli::{Cli, Commands};
+use log::{info, warn};
 use std::process;
 use std::env;
 
@@ -28,25 +30,53 @@ fn main() {
                     vram_gb,
                     performance_score,
                 } => {
+                    // Auto-detect GPU if user didn't override the defaults
+                    let (gpu_model, vram_gb, performance_score) =
+                        if gpu_model == "RTX 4090" && *vram_gb == 24 && *performance_score == 20000 {
+                            match crate::hardware::detect_gpu() {
+                                Some(info) => {
+                                    info!("Auto-detected GPU: {} ({}GB, score {})", info.gpu_model, info.vram_gb, info.performance_score);
+                                    (info.gpu_model, info.vram_gb, info.performance_score)
+                                }
+                                None => {
+                                    warn!("Could not auto-detect GPU. Using provided defaults.");
+                                    (gpu_model.clone(), *vram_gb, *performance_score)
+                                }
+                            }
+                        } else {
+                            (gpu_model.clone(), *vram_gb, *performance_score)
+                        };
                     commands::register(
                         &cli.rpc_url,
                         &cli.keypair_path,
-                        gpu_model,
-                        *vram_gb,
-                        *performance_score,
+                        &gpu_model,
+                        vram_gb,
+                        performance_score,
                     )
                     .await
                 }
                 Commands::Listen { min_bounty } => {
+                    // Auto-detect GPU hardware
+                    let (gpu_model, vram_gb, performance_score) =
+                        match crate::hardware::detect_gpu() {
+                            Some(info) => {
+                                info!("Auto-detected GPU: {} ({}GB, score {})", info.gpu_model, info.vram_gb, info.performance_score);
+                                (info.gpu_model.clone(), info.vram_gb, info.performance_score)
+                            }
+                            None => {
+                                warn!("Could not auto-detect GPU. Using defaults (Unknown GPU).");
+                                ("Unknown GPU".to_string(), 0u8, 0u32)
+                            }
+                        };
                     commands::listen(
                         &cli.relay_url,
                         &cli.rpc_url,
                         &cli.keypair_path,
                         *min_bounty,
                         cli.token.as_deref(),
-                        "Unknown GPU",
-                        0,
-                        0,
+                        &gpu_model,
+                        vram_gb,
+                        performance_score,
                     ).await
                 }
             };

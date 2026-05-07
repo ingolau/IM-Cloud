@@ -1,3 +1,4 @@
+use crate::hardware;
 use crate::storage::ProviderConfig;
 use eframe::egui;
 use rfd::FileDialog;
@@ -28,12 +29,38 @@ struct ImCloudApp {
     log_rx: crossbeam_channel::Receiver<String>,
     log_tx: crossbeam_channel::Sender<String>,
     runtime: Arc<Runtime>,
+    gpu_detected: bool,
+    detect_status: String,
 }
 
 impl ImCloudApp {
     fn new(_cc: &eframe::CreationContext<'_>) -> Self {
         let (log_tx, log_rx) = crossbeam_channel::unbounded();
-        let config = ProviderConfig::load();
+        let mut config = ProviderConfig::load();
+
+        // Auto-detect GPU on first launch (when config still has defaults)
+        let mut gpu_detected = false;
+        let mut detect_status = String::new();
+        let is_default_gpu = config.gpu_model == "RTX 3060" && config.vram_gb == 12 && config.performance_score == 10000;
+        if is_default_gpu {
+            match hardware::detect_gpu() {
+                Some(info) => {
+                    log::info!("Auto-detected GPU: {} ({}GB, score {})", info.gpu_model, info.vram_gb, info.performance_score);
+                    detect_status = format!("✓ Detected: {} ({}GB)", info.gpu_model, info.vram_gb);
+                    config.gpu_model = info.gpu_model;
+                    config.vram_gb = info.vram_gb;
+                    config.performance_score = info.performance_score;
+                    if let Err(e) = config.save() {
+                        log::warn!("Failed to save auto-detected config: {}", e);
+                    }
+                    gpu_detected = true;
+                }
+                None => {
+                    detect_status = "⚠ No GPU detected — fill in manually".to_string();
+                }
+            }
+        }
+
         Self {
             config,
             is_running: false,
@@ -43,6 +70,8 @@ impl ImCloudApp {
             log_rx,
             log_tx,
             runtime: Arc::new(Runtime::new().unwrap()),
+            gpu_detected,
+            detect_status,
         }
     }
 
@@ -118,6 +147,37 @@ impl eframe::App for ImCloudApp {
                 // ── Hardware ───────────────────────────────────
                 ui.group(|ui| {
                     ui.label(egui::RichText::new("Hardware").strong());
+
+                    ui.horizontal(|ui| {
+                        if ui.button("🔍 Auto Detect").clicked() {
+                            match hardware::detect_gpu() {
+                                Some(info) => {
+                                    self.config.gpu_model = info.gpu_model.clone();
+                                    self.config.vram_gb = info.vram_gb;
+                                    self.config.performance_score = info.performance_score;
+                                    self.gpu_detected = true;
+                                    self.detect_status = format!("✓ Detected: {} ({}GB)", info.gpu_model, info.vram_gb);
+                                    self.save_config();
+                                    self.append_log(&format!("GPU auto-detected: {} ({}GB, score {})", info.gpu_model, info.vram_gb, info.performance_score));
+                                }
+                                None => {
+                                    self.detect_status = "✗ No GPU detected".to_string();
+                                    self.append_log("GPU auto-detection failed. Make sure nvidia-smi or rocm-smi is available.");
+                                }
+                            }
+                        }
+                        if !self.detect_status.is_empty() {
+                            let color = if self.gpu_detected {
+                                egui::Color32::GREEN
+                            } else {
+                                egui::Color32::YELLOW
+                            };
+                            ui.label(egui::RichText::new(&self.detect_status).small().color(color));
+                        }
+                    });
+
+                    ui.add_space(4.0);
+
                     ui.horizontal(|ui| {
                         ui.label("GPU Model:");
                         let prev = self.config.gpu_model.clone();
