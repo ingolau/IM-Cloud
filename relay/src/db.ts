@@ -205,7 +205,7 @@ class AppDatabase {
     if (!existing) return;
     const merged = { ...existing, ...updates };
 
-    // On completion: set completedAt, credit provider, update node stats
+    // On completion: set completedAt, credit provider, debit consumer, update node stats
     if (updates.status === "Completed" && existing.status !== "Completed") {
       merged.completedAt = Date.now();
       if (merged.providerPubkey) {
@@ -217,6 +217,13 @@ class AppDatabase {
         this.db.prepare(
           "UPDATE provider_nodes SET tasks_completed = tasks_completed + 1, total_earnings = total_earnings + ?, last_seen = ? WHERE pubkey = ?"
         ).run(merged.bounty, new Date().toISOString(), merged.providerPubkey);
+      }
+      // Debit the consumer's total_spent
+      const consumerUser = this.getUserById(merged.consumerPubkey)
+        || this.getUserBySolanaPubkey(merged.consumerPubkey);
+      if (consumerUser) {
+        this.db.prepare("UPDATE users SET total_spent = total_spent + ? WHERE id = ?")
+          .run(merged.bounty, consumerUser.id);
       }
     }
 
@@ -285,6 +292,12 @@ class AppDatabase {
     const row = this.db.prepare(
       "SELECT u.* FROM users u JOIN provider_nodes n ON n.user_id = u.id WHERE n.pubkey = ? LIMIT 1"
     ).get(pubkey) as any;
+    return row ? rowToUser(row) : undefined;
+  }
+
+  /** Find a user by their solana_pubkey */
+  getUserBySolanaPubkey(solanaPubkey: string): UserRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM users WHERE solana_pubkey = ?").get(solanaPubkey) as any;
     return row ? rowToUser(row) : undefined;
   }
 
@@ -453,7 +466,7 @@ class AppDatabase {
     return rows.map((r) => ({ date: r.date, earnings: r.earnings }));
   }
 
-  /** Get daily spending for a consumer from completed tasks */
+  /** Get daily spending for a consumer from their tasks (bounty committed at creation time) */
   getConsumerSpendingDaily(userId: string): { date: string; spent: number }[] {
     const user = this.getUserById(userId);
     if (!user) return [];
@@ -462,10 +475,10 @@ class AppDatabase {
     const consumerPubkey = user.solanaPubkey || userId;
 
     const rows = this.db.prepare(`
-      SELECT date(completed_at / 1000, 'unixepoch') as date, SUM(bounty) as spent
+      SELECT date(created_at / 1000, 'unixepoch') as date, SUM(bounty) as spent
       FROM tasks
-      WHERE consumer_pubkey = ? AND status = 'Completed' AND completed_at IS NOT NULL
-      GROUP BY date(completed_at / 1000, 'unixepoch')
+      WHERE consumer_pubkey = ? AND status != 'Failed'
+      GROUP BY date(created_at / 1000, 'unixepoch')
       ORDER BY date ASC
     `).all(consumerPubkey) as any[];
 
