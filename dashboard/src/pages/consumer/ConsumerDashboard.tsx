@@ -35,6 +35,7 @@ function InferenceChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [modelId, setModelId] = useState('llama3.2:1b');
+  const [bounty, setBounty] = useState('0.5');
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -107,7 +108,17 @@ function InferenceChat() {
     setSending(true);
 
     try {
-      const res = await api.submitInference(modelId, prompt, 1000);
+      const bountyLamports = Math.round(parseFloat(bounty) * 1e9);
+      if (bountyLamports <= 0) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === botMsgId ? { ...m, content: 'Bounty must be greater than 0', status: 'failed' } : m
+          )
+        );
+        setSending(false);
+        return;
+      }
+      const res = await api.submitInference(modelId, prompt, bountyLamports);
       setMessages((prev) =>
         prev.map((m) =>
           m.id === botMsgId ? { ...m, status: 'pending', taskId: res.task_id } : m
@@ -206,8 +217,21 @@ function InferenceChat() {
       </div>
 
       {/* Input */}
-      <div className="px-4 py-3 border-t border-gray-200 shrink-0">
-        <div className="flex items-end gap-2">
+      <div className="px-4 py-3 border-t border-gray-200 shrink-0 space-y-2">
+        <div className="flex items-center gap-2">
+          <div className="relative w-28 shrink-0">
+            <DollarSign className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
+            <input
+              type="number"
+              min="0.001"
+              step="0.1"
+              value={bounty}
+              onChange={(e) => setBounty(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 pl-7 pr-8 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500"
+              placeholder="Bounty"
+            />
+            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 font-medium">IMC</span>
+          </div>
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -216,7 +240,7 @@ function InferenceChat() {
             rows={1}
             className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500"
           />
-          <Button onClick={handleSend} disabled={!input.trim() || sending} size="md">
+          <Button onClick={handleSend} disabled={!input.trim() || sending || !bounty || parseFloat(bounty) <= 0} size="md">
             <Send className="h-4 w-4" />
           </Button>
         </div>
@@ -253,7 +277,7 @@ export default function ConsumerDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           title="Total Spent"
-          value={`${((stats?.totalSpent || 0) / 1e9).toFixed(2)} IMC`}
+          value={`${((stats?.totalSpent || 0) / 1e9).toFixed(6)} IMC`}
           icon={<DollarSign className="h-5 w-5" />}
           color="brand"
         />
@@ -302,7 +326,7 @@ export default function ConsumerDashboard() {
                       <p className="text-xs text-gray-500 mt-0.5 truncate">{task.prompt || 'No prompt'}</p>
                     </div>
                     <div className="flex items-center gap-4 ml-4">
-                      <span className="text-sm font-medium text-gray-700">{(task.bounty / 1e6).toFixed(1)} IMC</span>
+                      <span className="text-sm font-medium text-gray-700">{(task.bounty / 1e9).toFixed(6)} IMC</span>
                       <StatusBadge status={task.status} />
                     </div>
                   </div>

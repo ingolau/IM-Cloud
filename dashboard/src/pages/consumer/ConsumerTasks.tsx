@@ -52,7 +52,7 @@ export default function ConsumerTasks() {
                       {task.id.slice(0, 8)}...{task.id.slice(-4)}
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-900 font-medium">{task.modelId}</td>
-                    <td className="px-6 py-4 text-sm text-gray-700">{(task.bounty / 1e6).toFixed(1)} IMC</td>
+                    <td className="px-6 py-4 text-sm text-gray-700">{(task.bounty / 1e9).toFixed(6)} IMC</td>
                     <td className="px-6 py-4"><StatusBadge status={task.status} /></td>
                     <td className="px-6 py-4 text-sm text-gray-500">
                       {new Date(task.createdAt).toLocaleDateString()}

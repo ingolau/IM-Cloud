@@ -34,9 +34,9 @@ export default function ConsumerTasks() {
       <PageHeader title="Spending" description="Track your inference task spending over time" />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-        <StatCard title="Total Spent" value={`${totalSpent / 1e9} IMC`} icon={<DollarSign className="h-5 w-5" />} color="brand" />
-        <StatCard title="This Week" value={`${chartData.slice(-7).reduce((s, d) => s + d.spent, 0).toFixed(2)} IMC`} icon={<DollarSign className="h-5 w-5" />} color="amber" />
-        <StatCard title="Avg Per Day" value={`${(chartData.reduce((s, d) => s + d.spent, 0) / Math.max(chartData.length, 1)).toFixed(2)} IMC`} icon={<DollarSign className="h-5 w-5" />} color="blue" />
+        <StatCard title="Total Spent" value={`${(totalSpent / 1e9).toFixed(6)} IMC`} icon={<DollarSign className="h-5 w-5" />} color="brand" />
+        <StatCard title="This Week" value={`${chartData.slice(-7).reduce((s, d) => s + d.spent, 0).toFixed(6)} IMC`} icon={<DollarSign className="h-5 w-5" />} color="amber" />
+        <StatCard title="Avg Per Day" value={`${(chartData.reduce((s, d) => s + d.spent, 0) / Math.max(chartData.length, 1)).toFixed(6)} IMC`} icon={<DollarSign className="h-5 w-5" />} color="blue" />
       </div>
 
       <div className="bg-white rounded-xl border border-gray-200 p-6">
@@ -60,7 +60,7 @@ export default function ConsumerTasks() {
               <YAxis tick={{ fontSize: 12 }} stroke="#94a3b8" />
               <Tooltip
                 contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                formatter={(value: number) => [`${value.toFixed(4)} IMC`, 'Spent']}
+                formatter={(value: number) => [`${value.toFixed(6)} IMC`, 'Spent']}
               />
               <Area type="monotone" dataKey="spent" stroke="#f59e0b" strokeWidth={2} fill="url(#spendGradient)" />
             </AreaChart>

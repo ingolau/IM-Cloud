@@ -18,9 +18,9 @@ test.describe('Consumer Spending After Task Completion', () => {
   });
 
   test('should show zero spending for a new consumer', async ({ page }) => {
-    // Total Spent card should show 0 IMC
+    // Total Spent card should show 0.000000 IMC
     const totalSpentCard = page.locator('text=Total Spent').locator('..');
-    await expect(totalSpentCard.locator('text=0 IMC')).toBeVisible();
+    await expect(totalSpentCard.locator('text=0.000000 IMC')).toBeVisible();
 
     // Empty state message should be visible
     await expect(page.getByText(/no spending data yet/i)).toBeVisible();
@@ -45,7 +45,7 @@ test.describe('Consumer Spending After Task Completion', () => {
 
     // Total Spent should now reflect the bounty (2 IMC = 2,000,000,000 lamports / 1e9)
     const totalSpentCard = page.locator('text=Total Spent').locator('..');
-    await expect(totalSpentCard.locator('text=2 IMC')).toBeVisible({ timeout: 5000 });
+    await expect(totalSpentCard.locator('text=2.000000 IMC')).toBeVisible({ timeout: 5000 });
 
     // The empty state message should be gone
     await expect(page.getByText(/no spending data yet/i)).not.toBeVisible();
@@ -75,7 +75,7 @@ test.describe('Consumer Spending After Task Completion', () => {
 
     // Total should be 2 IMC (1.5 + 0.5)
     const totalSpentCard = page.locator('text=Total Spent').locator('..');
-    await expect(totalSpentCard.locator('text=2 IMC')).toBeVisible({ timeout: 5000 });
+    await expect(totalSpentCard.locator('text=2.000000 IMC')).toBeVisible({ timeout: 5000 });
   });
 
   test('should update spending stat on dashboard after task creation', async ({ request, page }) => {
@@ -91,6 +91,6 @@ test.describe('Consumer Spending After Task Completion', () => {
     await expect(page.getByRole('heading', { name: /consumer dashboard/i })).toBeVisible({ timeout: 10000 });
 
     // The Total Spent stat on the dashboard should reflect the task bounty
-    await expect(page.locator('text=3 IMC').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=3.000000 IMC').first()).toBeVisible({ timeout: 5000 });
   });
 });
